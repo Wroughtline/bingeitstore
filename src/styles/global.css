@@ -642,7 +642,6 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1.25rem;
   align-items: stretch;
-  margin-bottom: 1.75rem;
 }
 
 .tier-card {
@@ -746,147 +745,6 @@
 .tier-list svg {
   flex-shrink: 0;
   margin-top: 0.2rem;
-}
-
-/* ============================================================
-   COMPACT GLASS-MORPHISM PRICE CALCULATOR (#1A0B2E, radius 32px)
-   ============================================================ */
-.calculator-box {
-  background: #1A0B2E;
-  border-radius: var(--radius-calc);
-  border: 1px solid var(--border);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  padding: 1.5rem 2rem;
-  display: grid;
-  grid-template-columns: 1.25fr 0.75fr;
-  gap: 2rem;
-  align-items: center;
-}
-
-.calc-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
-  margin-bottom: 0.6rem;
-}
-
-.calc-title {
-  margin: 0;
-  font-size: 1.15rem;
-  font-weight: 900;
-  letter-spacing: -0.01em;
-}
-
-.currency-toggle {
-  display: inline-flex;
-  padding: 0.2rem;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: rgba(5, 5, 5, 0.45);
-}
-
-.currency-btn {
-  min-height: 32px;
-  padding: 0 0.8rem;
-  border-radius: 999px;
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  font-family: var(--font-sans);
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition: background-color 0.2s ease, color 0.2s ease;
-}
-
-.currency-btn--active {
-  background: #FFFFFF;
-  color: #111111;
-}
-
-.calc-slider-wrap {
-  margin-top: 1rem;
-}
-
-.calc-slider-labels {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--muted);
-  margin-bottom: 0.65rem;
-}
-
-.calc-slider {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 100%;
-  height: 8px;
-  border-radius: 999px;
-  background: #374151;
-  outline: none;
-  cursor: pointer;
-}
-
-.calc-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: #FFFFFF;
-  box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.5);
-  border: none;
-  cursor: grab;
-  transition: transform 0.15s ease;
-}
-
-.calc-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.08);
-}
-
-.calc-slider::-moz-range-thumb {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: #FFFFFF;
-  box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.5);
-  border: none;
-  cursor: grab;
-}
-
-.calc-output {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.55rem;
-  border-left: 1px solid var(--border);
-  padding-left: 1.75rem;
-}
-
-.calc-price-display {
-  font-size: clamp(2.25rem, 4vw, 3.5rem);
-  font-weight: 900;
-  letter-spacing: -0.04em;
-  line-height: 0.95;
-  color: var(--ink);
-}
-
-.calc-sub-display {
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted);
-  text-align: right;
 }
 
 /* ============================================================
@@ -1266,20 +1124,6 @@
   }
   .tier-card--growth {
     transform: none;
-  }
-  .calculator-box {
-    grid-template-columns: 1fr;
-    gap: 1.5rem;
-  }
-  .calc-output {
-    align-items: flex-start;
-    border-left: none;
-    border-top: 1px solid var(--border);
-    padding-left: 0;
-    padding-top: 1.25rem;
-  }
-  .calc-sub-display {
-    text-align: left;
   }
 }
 

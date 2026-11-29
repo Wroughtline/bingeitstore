@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import type { LicenseRecord, Plan } from '../lib/storeApi';
 import { CheckIcon, ShieldIcon } from './Icons';
 
@@ -29,13 +29,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
   onSignIn,
   onBuyPlan,
 }) => {
-  const [passes, setPasses] = useState(3);
-  const [currency, setCurrency] = useState<'USD' | 'INR'>('INR');
-
   const isActive = license?.status === 'active' && license.planId === plan.id;
-  const totalInr = passes * plan.priceInr;
-  const totalUsd = passes * plan.priceUsd;
-  const totalDevices = passes * plan.maxDevices;
 
   return (
     <section id="pricing" className="pricing-section">
@@ -138,68 +132,6 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
               DOWNLOADS
             </a>
           </article>
-        </div>
-
-        <div className="calculator-box" aria-label="Capacity estimator">
-          <div>
-            <div className="calc-head">
-              <h3 className="calc-title">CAPACITY ESTIMATOR</h3>
-              <div className="currency-toggle" role="group" aria-label="Currency">
-                <button
-                  type="button"
-                  className={`currency-btn ${currency === 'INR' ? 'currency-btn--active' : ''}`}
-                  onClick={() => setCurrency('INR')}
-                >
-                  INR ₹
-                </button>
-                <button
-                  type="button"
-                  className={`currency-btn ${currency === 'USD' ? 'currency-btn--active' : ''}`}
-                  onClick={() => setCurrency('USD')}
-                >
-                  USD $
-                </button>
-              </div>
-            </div>
-
-            <div className="calc-slider-wrap">
-              <div className="calc-slider-labels tabular-nums">
-                <label htmlFor="pass-capacity-slider">PASSES: {passes}</label>
-                <span>{totalDevices} DEVICES</span>
-              </div>
-              <input
-                id="pass-capacity-slider"
-                type="range"
-                min={1}
-                max={24}
-                step={1}
-                value={passes}
-                aria-valuetext={`${passes} passes for ${totalDevices} devices, ${currency === 'USD' ? `$${totalUsd}` : `₹${totalInr}`}`}
-                onChange={(e) => setPasses(Number(e.target.value))}
-                className="calc-slider"
-              />
-            </div>
-          </div>
-
-          <div className="calc-output">
-            <span className="tier-label">ESTIMATED TOTAL</span>
-            <div className="calc-price-display tabular-nums" aria-live="polite">
-              {currency === 'USD' ? `$${totalUsd}` : `₹${totalInr}`}
-            </div>
-            <div className="calc-sub-display tabular-nums">
-              {currency === 'USD'
-                ? `₹${totalInr} INR · ${totalDevices} DEVICES`
-                : `$${totalUsd} USD · ${totalDevices} DEVICES`}
-            </div>
-            <button
-              type="button"
-              className="btn btn-gradient"
-              onClick={() => onBuyPlan(plan)}
-              disabled={isActive}
-            >
-              {isActive ? 'PASS ACTIVE' : `GET PASS — ₹${plan.priceInr}`}
-            </button>
-          </div>
         </div>
       </div>
     </section>
