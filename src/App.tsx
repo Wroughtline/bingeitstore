@@ -261,7 +261,7 @@ export function App() {
               <a href="#pricing" className="footer-link">PRICING</a>
               <a href="#downloads" className="footer-link">DOWNLOADS</a>
             </nav>
-            <span className="mono">V3.7.2</span>
+            <span className="mono">V3.7.3</span>
           </div>
         </div>
       </footer>
