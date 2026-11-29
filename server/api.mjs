@@ -110,7 +110,7 @@ export function createConfig(overrides = {}) {
     allowedOrigins,
     isVercelProd,
     isVercel: Boolean(env.VERCEL),
-    releasesBase: (env.GITHUB_RELEASES_BASE || 'https://github.com/Wroughtline/netmirror/releases/download/v3.7.0').replace(/\/$/, ''),
+    releasesBase: (env.GITHUB_RELEASES_BASE || 'https://github.com/Wroughtline/netmirror/releases/download/v3.7.1').replace(/\/$/, ''),
     githubToken: (env.GITHUB_TOKEN || '').trim(),
     githubRepo: (env.GITHUB_REPO || 'Wroughtline/netmirror').trim(),
     githubReleaseTag: (env.GITHUB_RELEASE_TAG || 'latest').trim(),
