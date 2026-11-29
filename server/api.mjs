@@ -104,17 +104,30 @@ export function createConfig(overrides = {}) {
     if (clean) allowedOrigins.add(clean);
   }
 
+  const githubRepo = (env.GITHUB_REPO || 'Wroughtline/bingeIt').trim();
+  const githubReleaseTag = (env.GITHUB_RELEASE_TAG || 'latest').trim();
+  const githubApiBase = (env.GITHUB_API_BASE || 'https://api.github.com').replace(/\/$/, '');
+  const githubToken = (env.GITHUB_TOKEN || '').trim();
+  const enableLiveReleaseLookup = Boolean(
+    githubToken ||
+    env.GITHUB_API_BASE ||
+    env.VERCEL ||
+    String(env.GITHUB_RELEASE_DISCOVERY || '').toLowerCase() === 'true'
+  );
+
   return {
     port: Number(env.PORT || 8787),
     appOrigin: (env.APP_ORIGIN || 'http://localhost:5173').replace(/\/$/, ''),
     allowedOrigins,
     isVercelProd,
     isVercel: Boolean(env.VERCEL),
-    releasesBase: (env.GITHUB_RELEASES_BASE || 'https://github.com/Wroughtline/bingeIt/releases/download/v3.8.2').replace(/\/$/, ''),
-    githubToken: (env.GITHUB_TOKEN || '').trim(),
-    githubRepo: (env.GITHUB_REPO || 'Wroughtline/bingeIt').trim(),
-    githubReleaseTag: (env.GITHUB_RELEASE_TAG || 'latest').trim(),
-    githubApiBase: (env.GITHUB_API_BASE || 'https://api.github.com').replace(/\/$/, ''),
+    releasesBase: (env.GITHUB_RELEASES_BASE || `https://github.com/${githubRepo}/releases/latest/download`).replace(/\/$/, ''),
+    hasCustomReleasesBase: Boolean(env.GITHUB_RELEASES_BASE),
+    githubToken,
+    githubRepo,
+    githubReleaseTag,
+    githubApiBase,
+    enableLiveReleaseLookup,
     razorpayApiBase: (env.RAZORPAY_API_BASE || 'https://api.razorpay.com').replace(/\/$/, ''),
     firebaseApiKey,
     firebaseProjectId,
@@ -540,8 +553,12 @@ export function createStoreHandler(configOverrides = {}) {
     },
   ];
 
-  function buildDownloads(cfgObj, dlToken = '') {
-    const base = cfgObj.releasesBase;
+  function buildDownloads(cfgObj, dlToken = '', resolvedTag = '') {
+    const preferDynamicTag = resolvedTag && resolvedTag !== 'latest' &&
+      (!cfgObj.hasCustomReleasesBase || (cfgObj.githubReleaseTag === 'latest' && cfgObj.releasesBase.includes('github.com/')));
+    const base = preferDynamicTag
+      ? `https://github.com/${cfgObj.githubRepo}/releases/download/${resolvedTag}`
+      : cfgObj.releasesBase;
     return RELEASE_ARTIFACTS.map((item) => ({
       ...item,
       url: cfgObj.githubToken && dlToken
@@ -568,22 +585,78 @@ export function createStoreHandler(configOverrides = {}) {
     return { uid: user.uid };
   }
 
+  let releaseCache = { key: '', exp: 0, value: null };
+  const RELEASE_CACHE_TTL_MS = 5 * 60 * 1000;
+
   async function fetchTargetGithubRelease(tagName) {
     const ghHeaders = {
-      Authorization: `Bearer ${cfg.githubToken}`,
       Accept: 'application/vnd.github+json',
       'User-Agent': 'BingeIt-Store',
     };
+    if (cfg.githubToken) {
+      ghHeaders.Authorization = `Bearer ${cfg.githubToken}`;
+    }
     const relPath = !tagName || tagName === 'latest'
       ? 'latest'
       : `tags/${encodeURIComponent(tagName)}`;
     const relRes = await fetch(`${cfg.githubApiBase}/repos/${cfg.githubRepo}/releases/${relPath}`, {
       headers: ghHeaders,
+      signal: AbortSignal.timeout(4000),
     });
-    if (!relRes.ok) {
-      return { ok: false, status: relRes.status };
+    if (relRes.ok) {
+      return { ok: true, release: await relRes.json() };
     }
-    return { ok: true, release: await relRes.json() };
+    if ((!tagName || tagName === 'latest') && relRes.status === 404) {
+      const listRes = await fetch(`${cfg.githubApiBase}/repos/${cfg.githubRepo}/releases?per_page=1`, {
+        headers: ghHeaders,
+        signal: AbortSignal.timeout(4000),
+      });
+      if (listRes.ok) {
+        const list = await listRes.json();
+        const first = Array.isArray(list) ? list.find((r) => r && !r.draft) || list[0] : null;
+        if (first?.tag_name) return { ok: true, release: first };
+      }
+    }
+    if (!cfg.githubToken && (!tagName || tagName === 'latest') && cfg.githubApiBase === 'https://api.github.com') {
+      try {
+        const redir = await fetch(`https://github.com/${cfg.githubRepo}/releases/latest`, {
+          method: 'HEAD',
+          redirect: 'manual',
+          headers: { 'User-Agent': 'BingeIt-Store' },
+          signal: AbortSignal.timeout(2500),
+        });
+        const loc = redir.headers.get('location') || '';
+        const m = loc.match(/\/releases\/tag\/([^/?#]+)/);
+        if (m?.[1]) {
+          return { ok: true, release: { tag_name: m[1], name: `BingeIt ${m[1]}`, body: '', assets: [] } };
+        }
+      } catch {
+        // ignore fallback timeout
+      }
+    }
+    return { ok: false, status: relRes.status };
+  }
+
+  async function resolveActiveRelease(forceFresh = false) {
+    if (!cfg.enableLiveReleaseLookup) {
+      const m = cfg.releasesBase.match(/\/download\/([^/]+)$/);
+      return { ok: false, tag: m ? m[1] : (cfg.githubReleaseTag !== 'latest' ? cfg.githubReleaseTag : null), release: null };
+    }
+    const cacheKey = `${cfg.githubRepo}:${cfg.githubReleaseTag}:${cfg.githubApiBase}`;
+    if (!forceFresh && releaseCache.key === cacheKey && releaseCache.exp > Date.now() && releaseCache.value) {
+      return releaseCache.value;
+    }
+    try {
+      const relOut = await fetchTargetGithubRelease(cfg.githubReleaseTag);
+      if (relOut.ok && relOut.release?.tag_name) {
+        const result = { ok: true, tag: relOut.release.tag_name, release: relOut.release };
+        releaseCache = { key: cacheKey, exp: Date.now() + RELEASE_CACHE_TTL_MS, value: result };
+        return result;
+      }
+      return { ok: false, status: relOut.status || 502, tag: null, release: null };
+    } catch {
+      return { ok: false, status: 502, tag: null, release: null };
+    }
   }
 
   async function fetchGithubAssetText(asset) {
@@ -706,6 +779,7 @@ export function createStoreHandler(configOverrides = {}) {
 
     try {
       if (pathname === '/api/health' && req.method === 'GET') {
+        const rel = await resolveActiveRelease();
         return sendJson(res, 200, {
           ok: true,
           firebaseConfigured: Boolean(cfg.firebaseApiKey && cfg.firebaseProjectId),
@@ -714,6 +788,7 @@ export function createStoreHandler(configOverrides = {}) {
           stripeConfigured: Boolean(cfg.stripeSecretKey),
           githubProxyConfigured: Boolean(cfg.githubToken && cfg.githubRepo),
           tokenSecretConfigured: cfg.tokenSecretConfigured,
+          latestVersion: rel?.tag || null,
           sandboxMode: cfg.sandboxMode,
           plans: Object.values(PLANS),
         });
@@ -800,24 +875,42 @@ export function createStoreHandler(configOverrides = {}) {
           return sendJson(res, 403, { error: 'Active 1-year BingeIt license required for updates.' });
         }
         const origin = requestOrigin(req);
+        const relOut = await resolveActiveRelease(true);
         if (!cfg.githubToken) {
+          const release = relOut.release;
           const fallbackTagMatch = cfg.releasesBase.match(/\/download\/([^/]+)$/);
-          const tag = fallbackTagMatch ? fallbackTagMatch[1] : 'v3.8.2';
+          const tag = relOut.tag || (fallbackTagMatch ? fallbackTagMatch[1] : (cfg.githubReleaseTag !== 'latest' ? cfg.githubReleaseTag : 'latest'));
+          const preferDynamicBase = tag && tag !== 'latest' &&
+            (!cfg.hasCustomReleasesBase || (cfg.githubReleaseTag === 'latest' && cfg.releasesBase.includes('github.com/')));
+          const dlBase = preferDynamicBase
+            ? `https://github.com/${cfg.githubRepo}/releases/download/${tag}`
+            : cfg.releasesBase;
+          const sumsAsset = release?.assets ? release.assets.find((a) => a.name === 'SHA256SUMS.txt') : null;
+          let shaMap = {};
+          if (sumsAsset?.browser_download_url || sumsAsset?.url) {
+            try {
+              const sRes = await fetch(sumsAsset.browser_download_url || sumsAsset.url, { headers: { 'User-Agent': 'BingeIt-Store' }, signal: AbortSignal.timeout(3000) });
+              if (sRes.ok) shaMap = parseSha256Sums(await sRes.text());
+            } catch {}
+          }
           setSecurityHeaders(res, true);
           return sendJson(res, 200, {
             tag_name: tag,
-            name: `BingeIt ${tag}`,
-            body: 'Includes latest catalog showcase refinements and stability updates.',
+            name: release?.name || `BingeIt ${tag}`,
+            body: release?.body || 'Includes latest catalog showcase refinements and stability updates.',
             html_url: origin || 'https://bingeitstore.vercel.app',
-            assets: RELEASE_ARTIFACTS.map((item) => ({
-              name: item.filename,
-              browser_download_url: `${cfg.releasesBase}/${item.filename}`,
-              size: 0,
-              sha256: '',
-            })),
+            published_at: release?.published_at || '',
+            assets: RELEASE_ARTIFACTS.map((item) => {
+              const ghAsset = release?.assets ? release.assets.find((a) => a.name === item.filename) : null;
+              return {
+                name: item.filename,
+                browser_download_url: ghAsset?.browser_download_url || `${dlBase}/${item.filename}`,
+                size: Number(ghAsset?.size || 0),
+                sha256: shaMap[item.filename] || '',
+              };
+            }),
           });
         }
-        const relOut = await fetchTargetGithubRelease(cfg.githubReleaseTag);
         if (!relOut.ok || !relOut.release?.tag_name) {
           return sendJson(res, 502, {
             error: `Update lookup failed (${relOut.status || 502}) for ${cfg.githubRepo}.`,
@@ -861,6 +954,7 @@ export function createStoreHandler(configOverrides = {}) {
         if (!isLicenseActive(lic)) {
           return sendJson(res, 403, { error: 'Active 1-year BingeIt license required before downloading builds.' });
         }
+        const rel = await resolveActiveRelease();
         const dlToken = cfg.githubToken
           ? issueSandboxToken(cfg.tokenSecret, {
               kind: 'download',
@@ -872,8 +966,8 @@ export function createStoreHandler(configOverrides = {}) {
           licenseKey: lic.licenseKey,
           planName: lic.planName,
           expiresAt: lic.expiresAt || '',
-          releaseTag: cfg.githubReleaseTag,
-          artifacts: buildDownloads(cfg, dlToken),
+          releaseTag: rel?.tag || cfg.githubReleaseTag,
+          artifacts: buildDownloads(cfg, dlToken, rel?.tag || ''),
         });
       }
 

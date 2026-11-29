@@ -453,3 +453,71 @@ test('private GitHub release proxy issues signed download URLs and streams APK w
     mockGithub.close();
   }
 });
+
+test('auto-discovers latest release version across health, downloads, and updates without hardcoding', async () => {
+  let latestTag = 'v3.9.0';
+  const mockGithub = http.createServer((req, res) => {
+    if (req.url === '/repos/Wroughtline/bingeIt/releases/latest') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        tag_name: latestTag,
+        name: `BingeIt ${latestTag}`,
+        body: 'Automatic latest release test',
+        assets: [
+          {
+            name: 'BingeIt-android.apk',
+            size: 1234,
+            browser_download_url: `https://github.com/Wroughtline/bingeIt/releases/download/${latestTag}/BingeIt-android.apk`,
+          },
+        ],
+      }));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise((resolve) => mockGithub.listen(0, '127.0.0.1', resolve));
+  const ghPort = mockGithub.address().port;
+  const srv = await startTestServer({
+    GITHUB_TOKEN: '',
+    GITHUB_RELEASES_BASE: '',
+    GITHUB_REPO: 'Wroughtline/bingeIt',
+    GITHUB_RELEASE_TAG: 'latest',
+    GITHUB_API_BASE: `http://127.0.0.1:${ghPort}`,
+  });
+  try {
+    const h = await (await fetch(`${srv.baseUrl}/api/health`)).json();
+    assert.equal(h.latestVersion, 'v3.9.0');
+
+    const reg = await (await fetch(`${srv.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'latest@example.com', password: 'password123' }),
+    })).json();
+    const ord = await (await fetch(`${srv.baseUrl}/api/checkout/create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${reg.idToken}` },
+      body: JSON.stringify({ planId: 'personal', provider: 'sandbox' }),
+    })).json();
+    await fetch(`${srv.baseUrl}/api/checkout/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${reg.idToken}` },
+      body: JSON.stringify({ provider: 'sandbox', orderToken: ord.orderToken }),
+    });
+
+    const dl = await (await fetch(`${srv.baseUrl}/api/downloads`, {
+      headers: { Authorization: `Bearer ${reg.idToken}` },
+    })).json();
+    assert.equal(dl.releaseTag, 'v3.9.0');
+    assert.ok(dl.artifacts[0].url.includes('/download/v3.9.0/'));
+
+    latestTag = 'v4.0.0';
+    const upd = await (await fetch(`${srv.baseUrl}/api/updates/latest`, {
+      headers: { Authorization: `Bearer ${reg.idToken}` },
+    })).json();
+    assert.equal(upd.tag_name, 'v4.0.0');
+  } finally {
+    srv.close();
+    mockGithub.close();
+  }
+});

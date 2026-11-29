@@ -43,6 +43,7 @@ export interface HealthStatus {
   stripeConfigured: boolean;
   githubProxyConfigured?: boolean;
   tokenSecretConfigured?: boolean;
+  latestVersion?: string | null;
   sandboxMode: boolean;
   plans: Plan[];
 }

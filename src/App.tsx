@@ -261,7 +261,13 @@ export function App() {
               <a href="#pricing" className="footer-link">PRICING</a>
               <a href="#downloads" className="footer-link">DOWNLOADS</a>
             </nav>
-            <span className="mono">V3.8.2</span>
+            <span className="mono">
+              {health?.latestVersion
+                ? (health.latestVersion.toUpperCase().startsWith('V')
+                    ? health.latestVersion.toUpperCase()
+                    : `V${health.latestVersion.toUpperCase()}`)
+                : 'LATEST'}
+            </span>
           </div>
         </div>
       </footer>
