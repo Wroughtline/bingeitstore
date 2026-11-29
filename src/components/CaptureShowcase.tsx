@@ -2,50 +2,44 @@ import React, { useEffect, useRef } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import type { CaptureItem } from './RolodexHero';
-import { ExpandIcon } from './Icons';
 
 gsap.registerPlugin(ScrollTrigger);
 
-const FEATURED_CAPTURE: CaptureItem = {
+const FEATURED_ITEM: CaptureItem = {
   id: 'featured-landscape',
-  title: 'WIDESCREEN STREAM ENGINE',
-  meta: 'DEBUG DEVICE · SM_S931W LANDSCAPE · 2340×1080 · APP.NETMIRROR.NMV2',
+  title: 'WIDESCREEN STREAM',
   src: '/screenshots/device-landscape-home.webp',
-  alt: 'Landscape widescreen capture of NetMirror running live on Android debug hardware',
+  alt: 'NetMirror widescreen interface',
   objectPosition: '50% 50%',
 };
 
-const SUB_CAPTURES: CaptureItem[] = [
+const SUB_ITEMS: CaptureItem[] = [
   {
     id: 'sub-movies',
-    title: 'MOVIES & OTT LAUNCHER',
-    meta: 'ANDROID PORTRAIT · 1080×2340',
+    title: 'MOVIES',
     src: '/screenshots/device-movies.webp',
-    alt: 'NetMirror Movies view captured from debug Android device showing Crime Patrol hero and OTT app dock',
+    alt: 'NetMirror Movies view',
     objectPosition: '50% 28%',
   },
   {
     id: 'sub-catalog',
-    title: 'CURATED TOP 10 ROWS',
-    meta: 'ANDROID PORTRAIT · 1080×2340',
+    title: 'TOP 10',
     src: '/screenshots/device-catalog.webp',
-    alt: 'NetMirror scrolled catalog view showing Top 10 Netflix and series rows',
+    alt: 'NetMirror Top 10 rows',
     objectPosition: '50% 36%',
   },
   {
     id: 'sub-search',
-    title: 'ALL-OTT UNIFIED SEARCH',
-    meta: 'ANDROID PORTRAIT · 1080×2340',
+    title: 'SEARCH',
     src: '/screenshots/device-search.webp',
-    alt: 'NetMirror Search dialog with All OTT in One Search toggle captured from Android device',
+    alt: 'NetMirror Search dialog',
     objectPosition: '50% 10%',
   },
   {
     id: 'sub-downloads',
-    title: 'NATIVE DOWNLOADS SHEET',
-    meta: 'ANDROID PORTRAIT · 1080×2340',
+    title: 'DOWNLOADS',
     src: '/screenshots/device-downloads.webp',
-    alt: 'NetMirror native in-app Downloads manager overlay captured from Android device',
+    alt: 'NetMirror Downloads manager',
     objectPosition: '50% 62%',
   },
 ];
@@ -65,14 +59,14 @@ export const CaptureShowcase: React.FC<CaptureShowcaseProps> = ({ onInspectCaptu
 
     const ctx = gsap.context(() => {
       gsap.from('[data-capture-reveal]', {
-        y: 28,
+        y: 20,
         opacity: 0,
-        duration: 0.75,
+        duration: 0.65,
         ease: 'power3.out',
-        stagger: 0.08,
+        stagger: 0.06,
         scrollTrigger: {
           trigger: sectionRef.current,
-          start: 'top 78%',
+          start: 'top 82%',
           once: true,
         },
       });
@@ -82,25 +76,22 @@ export const CaptureShowcase: React.FC<CaptureShowcaseProps> = ({ onInspectCaptu
   }, []);
 
   return (
-    <section ref={sectionRef} id="captures" className="editorial-section">
+    <section ref={sectionRef} id="showcase" className="editorial-section">
       <div className="container">
         <div className="section-header-block">
-          <h2 className="section-display">LIVE CAPTURES</h2>
-          <div className="section-deck">
-            <p className="section-lead">
-              Unretouched frames captured directly from live NetMirror debug hardware. Hover any viewport to transition from monochrome cinema grade to full color, or select to inspect full resolution.
-            </p>
-            <span className="pill">VERIFIED USB ADB · SM_S931W</span>
-          </div>
+          <h2 className="section-display">THE CLIENT</h2>
+          <p className="section-lead">
+            One unified streaming experience across desktop and mobile.
+          </p>
         </div>
 
-        <div className="captures-stack">
+        <div className="captures-bento">
           <button
             type="button"
             className="capture-card"
             data-capture-reveal
-            onClick={() => onInspectCapture(FEATURED_CAPTURE)}
-            aria-label={`Inspect ${FEATURED_CAPTURE.title}`}
+            onClick={() => onInspectCapture(FEATURED_ITEM)}
+            aria-label={`View ${FEATURED_ITEM.title}`}
           >
             <div className="window-chrome">
               <div className="traffic-lights" aria-hidden="true">
@@ -108,33 +99,31 @@ export const CaptureShowcase: React.FC<CaptureShowcaseProps> = ({ onInspectCaptu
                 <span className="traffic-dot traffic-dot--yellow" />
                 <span className="traffic-dot traffic-dot--green" />
               </div>
-              <span className="window-meta">NETMIRROR CLIENT // WIDESCREEN VIEWPORT</span>
-              <ExpandIcon />
+              <span className="window-meta">NETMIRROR</span>
             </div>
             <div className="capture-frame-video">
               <img
-                src={FEATURED_CAPTURE.src}
-                alt={FEATURED_CAPTURE.alt}
+                src={FEATURED_ITEM.src}
+                alt={FEATURED_ITEM.alt}
                 className="capture-media capture-media--contain"
                 loading="lazy"
                 decoding="async"
               />
             </div>
             <div className="capture-footer">
-              <h3 className="capture-title">{FEATURED_CAPTURE.title}</h3>
-              <span className="capture-spec">{FEATURED_CAPTURE.meta}</span>
+              <h3 className="capture-title">{FEATURED_ITEM.title}</h3>
             </div>
           </button>
 
           <div className="sub-captures-grid">
-            {SUB_CAPTURES.map((item) => (
+            {SUB_ITEMS.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 className="capture-card"
                 data-capture-reveal
                 onClick={() => onInspectCapture(item)}
-                aria-label={`Inspect ${item.title}`}
+                aria-label={`View ${item.title}`}
               >
                 <div className="capture-frame-43">
                   <img
@@ -147,25 +136,11 @@ export const CaptureShowcase: React.FC<CaptureShowcaseProps> = ({ onInspectCaptu
                   />
                 </div>
                 <div className="capture-footer">
-                  <div>
-                    <h3 className="capture-title">{item.title}</h3>
-                    <span className="capture-spec">{item.meta}</span>
-                  </div>
-                  <ExpandIcon />
+                  <h3 className="capture-title">{item.title}</h3>
                 </div>
               </button>
             ))}
           </div>
-        </div>
-
-        <div className="device-status-bar">
-          <span>
-            <strong style={{ color: '#FFFFFF', fontWeight: 700, letterSpacing: '0.12em' }}>
-              CROSS-PLATFORM TARGETS:
-            </strong>{' '}
-            macOS Universal (.dmg / .zip), Windows Static EXE (x64 / x86), and Android APK (minSdk 24 · targetSdk 35).
-          </span>
-          <span className="mono">APP.NETMIRROR.NMV2 · V3.6.0</span>
         </div>
       </div>
     </section>

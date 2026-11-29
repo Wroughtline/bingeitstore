@@ -34,19 +34,14 @@ export const CaptureLightbox: React.FC<CaptureLightboxProps> = ({ item, onClose 
     >
       <div className="modal-panel modal-panel--lightbox">
         <div className="modal-head" style={{ marginBottom: 0 }}>
-          <div>
-            <h2 id="capture-lightbox-title" className="modal-title">
-              {item.title}
-            </h2>
-            <div className="capture-spec" style={{ marginTop: 4 }}>
-              {item.meta}
-            </div>
-          </div>
+          <h2 id="capture-lightbox-title" className="modal-title">
+            {item.title}
+          </h2>
           <button
             ref={closeRef}
             type="button"
             className="icon-btn"
-            aria-label="Close capture preview"
+            aria-label="Close preview"
             onClick={onClose}
           >
             <CloseIcon />

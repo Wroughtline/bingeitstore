@@ -31,17 +31,17 @@ const DEFAULT_PLANS: Plan[] = [
     summary: 'Full access for 1 year across macOS, Windows, and Android.',
     features: [
       'macOS Universal, Windows x64/x86 & Android APK',
-      'Valid for 1 full year (365 days) · up to 3 devices',
-      'Signed v3.6+ app updates & ad-free streaming',
+      '365 days across up to 3 devices',
+      'Ad-free playback & offline downloads',
       'Instant Razorpay UPI, cards & netbanking activation',
     ],
   },
 ];
 
 const PLATFORM_TARGETS = [
-  { name: 'macOS', detail: 'Universal .dmg & .zip (arm64 + Intel)', version: 'v3.6.0' },
-  { name: 'Windows', detail: 'Portable Static EXE (x64 & x86)', version: 'v3.6.0' },
-  { name: 'Android', detail: 'Signed Release APK (minSdk 24)', version: 'v3.6.0' },
+  { name: 'macOS', label: 'MACOS' },
+  { name: 'Windows', label: 'WINDOWS' },
+  { name: 'Android', label: 'ANDROID' },
 ];
 
 export function App() {
@@ -135,18 +135,18 @@ export function App() {
           <a href="#" className="brand">
             <BrandMark />
             <span>NETMIRROR</span>
-            <span className="live-dot" title="Live v3.6.0 distribution" aria-hidden="true" />
+            <span className="live-dot" title="Online" aria-hidden="true" />
           </a>
 
           <nav className="nav-links" aria-label="Primary">
-            <a href="#captures" className="nav-link">
-              CAPTURES
+            <a href="#showcase" className="nav-link">
+              SHOWCASE
             </a>
             <a href="#pricing" className="nav-link">
               PRICING
             </a>
             <a href="#downloads" className="nav-link">
-              PORTAL
+              DOWNLOADS
             </a>
           </nav>
 
@@ -216,15 +216,17 @@ export function App() {
           onBuyPlan={openBuyFlow}
         />
 
-        <section id="downloads" className="editorial-section">
+        <section id="downloads" className="portal-section">
           <div className="container">
-            <div className="section-header-block">
-              <h2 className="section-display">PORTAL &amp; BUILDS</h2>
-              <div className="section-deck">
-                <p className="section-lead">
-                  Authenticated accounts with an active license download signed builds below and unlock the macOS, Windows, and Android clients using the same credentials.
-                </p>
-                <span className="pill mono tabular-nums">RELEASE V3.6.0</span>
+            <div className="portal-header-row">
+              <h2 className="portal-heading">DOWNLOADS</h2>
+              <div className="platform-pills" aria-label="Platforms">
+                {PLATFORM_TARGETS.map((item) => (
+                  <span className="pill" key={item.name}>
+                    <PlatformIcon platform={item.name} />
+                    <span>{item.label}</span>
+                  </span>
+                ))}
               </div>
             </div>
 
@@ -243,21 +245,6 @@ export function App() {
               }}
               onRefresh={() => syncPortalState(session)}
             />
-
-            <div className="platform-strip" aria-label="Supported client architectures">
-              {PLATFORM_TARGETS.map((item) => (
-                <div className="release-row" key={item.name}>
-                  <div className="release-row-left">
-                    <PlatformIcon platform={item.name} />
-                    <div>
-                      <div className="release-platform">{item.name}</div>
-                      <div className="release-arch">{item.detail}</div>
-                    </div>
-                  </div>
-                  <span className="pill mono tabular-nums">{item.version}</span>
-                </div>
-              ))}
-            </div>
           </div>
         </section>
       </main>
@@ -268,14 +255,13 @@ export function App() {
             NETMIRROR
           </p>
           <div className="footer-grid">
-            <span>NETMIRROR DISTRIBUTION PORTAL · MACOS, WINDOWS, ANDROID</span>
+            <span>NETMIRROR · MACOS · WINDOWS · ANDROID</span>
             <nav className="footer-links" aria-label="Footer">
-              <a href="#captures" className="footer-link">CAPTURES</a>
+              <a href="#showcase" className="footer-link">SHOWCASE</a>
               <a href="#pricing" className="footer-link">PRICING</a>
-              <a href="#security" className="footer-link">PRIVACY</a>
-              <a href="#downloads" className="footer-link">PORTAL</a>
+              <a href="#downloads" className="footer-link">DOWNLOADS</a>
             </nav>
-            <span className="mono">FIREBASE AUTH + LICENSED BINARY GATE</span>
+            <span className="mono">V3.6.0</span>
           </div>
         </div>
       </footer>

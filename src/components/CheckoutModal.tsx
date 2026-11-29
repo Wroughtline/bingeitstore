@@ -88,7 +88,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           prefill: { email: session.email },
           notes: { planId: plan.id },
           retry: { enabled: true, max_count: 2 },
-          theme: { color: '#7C3AED' },
+          theme: { color: '#111111' },
           handler: async (resp: Record<string, string>) => {
             try {
               const verified = await verifyCheckoutPayment(session, {
