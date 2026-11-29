@@ -8,3 +8,4 @@ server/.data/
 *.log
 .DS_Store
 tsconfig.tsbuildinfo
+.env*

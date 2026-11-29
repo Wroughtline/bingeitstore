@@ -31,7 +31,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     ? 'razorpay'
     : health?.stripeConfigured
       ? 'stripe'
-      : 'sandbox';
+      : health?.sandboxMode
+        ? 'sandbox'
+        : 'razorpay';
 
   const [provider, setProvider] = useState<ProviderOption>(defaultProvider);
   const [busy, setBusy] = useState(false);

@@ -81,7 +81,7 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
               <span className="pill">{session.email}</span>
             </div>
             <p className="section-sub">
-              Purchase a Personal or Pro license to unlock downloads and sign in inside the macOS, Windows, and Android apps.
+              Purchase a 1-year license (₹69/yr) to unlock downloads and sign in inside the macOS, Windows, and Android apps.
             </p>
           </div>
           <div style={{ display: 'flex', gap: 10 }}>
