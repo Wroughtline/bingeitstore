@@ -9,12 +9,21 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Order replay-prevention ledger is strictly backend-only.
+    match /processedOrders/{orderId} {
+      allow read, write: if false;
+    }
+
     match /users/{userId} {
       allow read: if request.auth != null && request.auth.uid == userId;
       allow create, update: if request.auth != null
         && request.auth.uid == userId
-        && !request.resource.data.keys().hasAny(['licensed', 'plan', 'licenseKey', 'status']);
+        && !request.resource.data.keys().hasAny(['licensed', 'plan', 'planId', 'licenseKey', 'status', 'expiresAt']);
       allow delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

@@ -1,14 +1,28 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
-const DATA_DIR = path.join(__dirname, '.data');
+const DATA_DIR = process.env.VERCEL ? path.join(os.tmpdir(), 'nm-store') : path.join(__dirname, '.data');
 const STORE_PATH = path.join(DATA_DIR, 'store.json');
+const EPHEMERAL_FALLBACK_SECRET = crypto.randomBytes(32).toString('hex');
+
+const VALID_UID_RE = /^[A-Za-z0-9_-]{6,128}$/;
+const VALID_RZP_ORDER_RE = /^order_[A-Za-z0-9]{6,40}$/;
+const VALID_RZP_PAY_RE = /^pay_[A-Za-z0-9]{6,40}$/;
+const VALID_HEX64_RE = /^[0-9a-f]{64}$/i;
+
+class HttpError extends Error {
+  constructor(statusCode, message) {
+    super(message);
+    this.statusCode = statusCode;
+  }
+}
 
 function loadDotEnv() {
   for (const name of ['.env.local', '.env']) {
@@ -31,38 +45,36 @@ loadDotEnv();
 export const PLANS = {
   personal: {
     id: 'personal',
-    name: 'Personal License',
-    priceUsd: 19,
-    priceInr: 799,
+    name: 'Annual License',
+    priceInr: 69,
+    priceUsd: 1,
+    durationDays: 365,
+    billingCycle: '1 Year',
     maxDevices: 3,
-    summary: 'Single user across macOS, Windows, and Android.',
+    summary: 'Full access for 1 year across macOS, Windows, and Android.',
     features: [
       'macOS Universal, Windows x64/x86 & Android APK',
-      'Activate up to 3 personal devices',
-      'Signed v3.6+ desktop & mobile app updates',
-      'Ad-free playback & local offline downloader',
-    ],
-  },
-  pro: {
-    id: 'pro',
-    name: 'Pro All-Device',
-    priceUsd: 39,
-    priceInr: 1499,
-    maxDevices: 5,
-    summary: 'Extended device slots with priority release builds.',
-    features: [
-      'Everything in Personal License',
-      'Up to 5 concurrent family or studio devices',
-      'Priority GitHub release mirror & early patches',
-      'Lifetime license key linked to your Firebase login',
+      'Valid for 1 full year (365 days) · up to 3 devices',
+      'Signed v3.6+ app updates & ad-free streaming',
+      'Instant Razorpay UPI, cards & netbanking activation',
     ],
   },
 };
 
+function deriveTokenSecret(env, serviceAccount, razorpayKeySecret) {
+  const explicit = (env.STORE_TOKEN_SECRET || '').trim();
+  if (explicit.length >= 16) return explicit;
+  const seed = serviceAccount?.private_key || razorpayKeySecret || (env.GITHUB_TOKEN || '').trim();
+  if (seed) {
+    return crypto.createHmac('sha256', seed).update('nm-store-token-v1').digest('hex');
+  }
+  return EPHEMERAL_FALLBACK_SECRET;
+}
+
 export function createConfig(overrides = {}) {
   const env = { ...process.env, ...overrides };
-  const firebaseApiKey = (env.VITE_FIREBASE_API_KEY || '').trim();
-  const firebaseProjectId = (env.VITE_FIREBASE_PROJECT_ID || '').trim();
+  const firebaseApiKey = (env.VITE_FIREBASE_API_KEY || env.FIREBASE_API_KEY || '').trim();
+  const firebaseProjectId = (env.VITE_FIREBASE_PROJECT_ID || env.FIREBASE_PROJECT_ID || '').trim();
   const serviceAccountRaw = (env.FIREBASE_SERVICE_ACCOUNT_JSON || '').trim();
   let serviceAccount = null;
   if (serviceAccountRaw) {
@@ -75,15 +87,35 @@ export function createConfig(overrides = {}) {
   const razorpayKeyId = (env.RAZORPAY_KEY_ID || env.VITE_RAZORPAY_KEY_ID || '').trim();
   const razorpayKeySecret = (env.RAZORPAY_KEY_SECRET || '').trim();
   const stripeSecretKey = (env.STRIPE_SECRET_KEY || '').trim();
-  const sandboxMode = String(env.ALLOW_SANDBOX_MODE ?? (!firebaseApiKey ? 'true' : 'false')).toLowerCase() === 'true';
+  const isVercelProd = env.VERCEL_ENV === 'production';
+  const sandboxMode = isVercelProd
+    ? false
+    : String(env.ALLOW_SANDBOX_MODE ?? (!firebaseApiKey ? 'true' : 'false')).toLowerCase() === 'true';
+
+  const allowedOrigins = new Set();
+  for (const candidate of [
+    env.APP_ORIGIN,
+    env.VERCEL_URL ? `https://${env.VERCEL_URL}` : '',
+    env.VERCEL_BRANCH_URL ? `https://${env.VERCEL_BRANCH_URL}` : '',
+    env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : '',
+    ...(isVercelProd ? [] : ['http://localhost:5173', 'http://127.0.0.1:8787', 'http://localhost:8787']),
+  ]) {
+    const clean = String(candidate || '').trim().replace(/\/$/, '');
+    if (clean) allowedOrigins.add(clean);
+  }
+
   return {
     port: Number(env.PORT || 8787),
     appOrigin: (env.APP_ORIGIN || 'http://localhost:5173').replace(/\/$/, ''),
+    allowedOrigins,
+    isVercelProd,
+    isVercel: Boolean(env.VERCEL),
     releasesBase: (env.GITHUB_RELEASES_BASE || 'https://github.com/Wroughtline/netmirror/releases/download/v3.6.0').replace(/\/$/, ''),
     githubToken: (env.GITHUB_TOKEN || '').trim(),
     githubRepo: (env.GITHUB_REPO || 'Wroughtline/netmirror').trim(),
     githubReleaseTag: (env.GITHUB_RELEASE_TAG || 'latest').trim(),
     githubApiBase: (env.GITHUB_API_BASE || 'https://api.github.com').replace(/\/$/, ''),
+    razorpayApiBase: (env.RAZORPAY_API_BASE || 'https://api.razorpay.com').replace(/\/$/, ''),
     firebaseApiKey,
     firebaseProjectId,
     serviceAccount,
@@ -94,7 +126,8 @@ export function createConfig(overrides = {}) {
     stripeWebhookSecret: (env.STRIPE_WEBHOOK_SECRET || '').trim(),
     sandboxMode,
     storeFile: env.STORE_FILE || STORE_PATH,
-    tokenSecret: (env.STORE_TOKEN_SECRET || crypto.createHash('sha256').update(`${ROOT_DIR}:nm-store-v1`).digest('hex')),
+    tokenSecret: deriveTokenSecret(env, serviceAccount, razorpayKeySecret),
+    tokenSecretConfigured: Boolean((env.STORE_TOKEN_SECRET || '').trim().length >= 16),
   };
 }
 
@@ -171,7 +204,7 @@ function verifySandboxToken(secret, token) {
 }
 
 async function verifyFirebaseIdToken(cfg, idToken) {
-  if (!cfg.firebaseApiKey || !idToken) return null;
+  if (!cfg.firebaseApiKey || !idToken || idToken.length > 8192) return null;
   const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(cfg.firebaseApiKey)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -180,7 +213,7 @@ async function verifyFirebaseIdToken(cfg, idToken) {
   if (!res.ok) return null;
   const data = await res.json();
   const user = data?.users?.[0];
-  if (!user?.localId) return null;
+  if (!user?.localId || user.disabled === true || !VALID_UID_RE.test(user.localId)) return null;
   return {
     uid: user.localId,
     email: user.email || '',
@@ -241,10 +274,10 @@ function fromFirestoreDoc(doc) {
   return out;
 }
 
-async function writeFirestoreLicense(cfg, uid, record) {
+async function writeFirestoreDoc(cfg, collection, docId, record) {
   if (!cfg.firebaseProjectId || !cfg.serviceAccount) return false;
   const accessToken = await getGoogleAccessToken(cfg.serviceAccount);
-  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(cfg.firebaseProjectId)}/databases/(default)/documents/licenses/${encodeURIComponent(uid)}`;
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(cfg.firebaseProjectId)}/databases/(default)/documents/${encodeURIComponent(collection)}/${encodeURIComponent(docId)}`;
   const res = await fetch(url, {
     method: 'PATCH',
     headers: {
@@ -260,6 +293,17 @@ async function writeFirestoreLicense(cfg, uid, record) {
   return true;
 }
 
+async function readFirestoreAdminDoc(cfg, collection, docId) {
+  if (!cfg.firebaseProjectId || !cfg.serviceAccount) return null;
+  const accessToken = await getGoogleAccessToken(cfg.serviceAccount);
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(cfg.firebaseProjectId)}/databases/(default)/documents/${encodeURIComponent(collection)}/${encodeURIComponent(docId)}`;
+  const res = await fetch(url, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) return null;
+  return fromFirestoreDoc(await res.json());
+}
+
 async function readFirestoreLicense(cfg, uid, bearerToken) {
   if (!cfg.firebaseProjectId || !bearerToken) return null;
   const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(cfg.firebaseProjectId)}/databases/(default)/documents/licenses/${encodeURIComponent(uid)}`;
@@ -271,6 +315,30 @@ async function readFirestoreLicense(cfg, uid, bearerToken) {
   return fromFirestoreDoc(json);
 }
 
+export function isLicenseActive(lic) {
+  if (!lic) return false;
+  const flag = lic.status === 'active' || lic.licensed === true;
+  if (!flag) return false;
+  if (lic.expiresAt) {
+    const expMs = Date.parse(lic.expiresAt);
+    if (!Number.isFinite(expMs) || expMs <= Date.now()) return false;
+  }
+  return true;
+}
+
+function setSecurityHeaders(res, isApi = false) {
+  res.setHeader('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), browsing-topics=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  if (isApi) {
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  }
+}
+
 function parseBearer(req) {
   const auth = req.headers.authorization || '';
   if (!auth.toLowerCase().startsWith('bearer ')) return '';
@@ -279,21 +347,25 @@ function parseBearer(req) {
 
 function sendJson(res, status, data) {
   const payload = JSON.stringify(data);
+  setSecurityHeaders(res, true);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
   });
   res.end(payload);
 }
 
 function readRawBody(req, maxBytes = 1024 * 1024) {
+  if (Buffer.isBuffer(req.body)) {
+    if (req.body.length > maxBytes) return Promise.reject(new HttpError(413, 'Request payload too large'));
+    return Promise.resolve(req.body);
+  }
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
     req.on('data', (chunk) => {
       size += chunk.length;
       if (size > maxBytes) {
-        reject(new Error('Request payload too large'));
+        reject(new HttpError(413, 'Request payload too large'));
         req.destroy();
         return;
       }
@@ -333,19 +405,64 @@ export function createStoreHandler(configOverrides = {}) {
     if (user.mode === 'firebase' && cfg.firebaseProjectId) {
       const remote = await readFirestoreLicense(cfg, user.uid, user.token);
       if (remote) return remote;
+      if (cfg.serviceAccount) {
+        const adminRemote = await readFirestoreAdminDoc(cfg, 'licenses', user.uid);
+        if (adminRemote) return adminRemote;
+      }
     }
     const store = loadStore(cfg.storeFile);
     return store.licenses[user.uid] || null;
   }
 
+  async function razorpayRequest(method, apiPath, bodyObj = null) {
+    const authHeader = Buffer.from(`${cfg.razorpayKeyId}:${cfg.razorpayKeySecret}`).toString('base64');
+    const res = await fetch(`${cfg.razorpayApiBase}${apiPath}`, {
+      method,
+      headers: {
+        Authorization: `Basic ${authHeader}`,
+        ...(bodyObj ? { 'Content-Type': 'application/json' } : {}),
+      },
+      ...(bodyObj ? { body: JSON.stringify(bodyObj) } : {}),
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, data };
+  }
+
   async function activateLicense({ uid, email, planId, provider, orderId, paymentId }) {
+    if (!VALID_UID_RE.test(String(uid || ''))) {
+      throw new HttpError(400, 'Invalid account identifier.');
+    }
+    if (!cfg.sandboxMode && !(cfg.serviceAccount && cfg.firebaseProjectId)) {
+      throw new HttpError(503, 'FIREBASE_SERVICE_ACCOUNT_JSON is required in production to persist licenses.');
+    }
+
     const plan = PLANS[planId] || PLANS.personal;
     const store = loadStore(cfg.storeFile);
-    if (orderId && store.processedOrders[orderId]) {
-      return store.processedOrders[orderId];
+
+    if (orderId) {
+      const existingOrder = (cfg.serviceAccount && cfg.firebaseProjectId)
+        ? await readFirestoreAdminDoc(cfg, 'processedOrders', orderId)
+        : store.processedOrders[orderId];
+      if (existingOrder) {
+        if (existingOrder.uid && existingOrder.uid !== uid) {
+          throw new HttpError(409, 'This payment order is already linked to a different account.');
+        }
+        const curLic = (cfg.serviceAccount && cfg.firebaseProjectId)
+          ? await readFirestoreAdminDoc(cfg, 'licenses', uid)
+          : store.licenses[uid];
+        if (curLic) return curLic;
+      }
     }
-    const existing = store.licenses[uid];
-    const nowIso = new Date().toISOString();
+
+    const existing = (cfg.serviceAccount && cfg.firebaseProjectId)
+      ? await readFirestoreAdminDoc(cfg, 'licenses', uid)
+      : store.licenses[uid];
+    const nowMs = Date.now();
+    const prevExpMs = existing?.expiresAt ? Date.parse(existing.expiresAt) : 0;
+    const baseMs = Number.isFinite(prevExpMs) && prevExpMs > nowMs ? prevExpMs : nowMs;
+    const expiresAt = new Date(baseMs + plan.durationDays * 86400 * 1000).toISOString();
+    const nowIso = new Date(nowMs).toISOString();
+
     const record = {
       uid,
       email: email || existing?.email || '',
@@ -358,17 +475,30 @@ export function createStoreHandler(configOverrides = {}) {
       provider,
       orderId: orderId || '',
       paymentId: paymentId || '',
+      expiresAt,
       updatedAt: nowIso,
       purchasedAt: existing?.purchasedAt || nowIso,
     };
 
     if (cfg.serviceAccount && cfg.firebaseProjectId) {
-      await writeFirestoreLicense(cfg, uid, record);
+      await writeFirestoreDoc(cfg, 'licenses', uid, record);
+      if (orderId) {
+        await writeFirestoreDoc(cfg, 'processedOrders', orderId, {
+          uid,
+          orderId,
+          paymentId: paymentId || '',
+          planId: plan.id,
+          amountInr: plan.priceInr,
+          activatedAt: nowIso,
+        });
+      }
     }
 
-    store.licenses[uid] = record;
-    if (orderId) store.processedOrders[orderId] = record;
-    saveStore(cfg.storeFile, store);
+    if (!cfg.isVercel || cfg.sandboxMode) {
+      store.licenses[uid] = record;
+      if (orderId) store.processedOrders[orderId] = record;
+      saveStore(cfg.storeFile, store);
+    }
     return record;
   }
 
@@ -432,8 +562,8 @@ export function createStoreHandler(configOverrides = {}) {
     const user = await authenticateRequest(req);
     if (!user) return { errorStatus: 401, error: 'Sign in required to download builds.' };
     const lic = await getLicenseForUser(user);
-    if (!(lic?.status === 'active' || lic?.licensed === true)) {
-      return { errorStatus: 403, error: 'Active NetMirror license required before downloading builds.' };
+    if (!isLicenseActive(lic)) {
+      return { errorStatus: 403, error: 'Active 1-year NetMirror license required before downloading builds.' };
     }
     return { uid: user.uid };
   }
@@ -485,8 +615,9 @@ export function createStoreHandler(configOverrides = {}) {
     const headers = {
       'Content-Type': assetRes.headers.get('content-type') || 'application/octet-stream',
       'Content-Disposition': `attachment; filename="${artifact.filename}"`,
-      'Cache-Control': 'private, no-store',
+      'Cache-Control': 'private, no-store, max-age=0',
     };
+    setSecurityHeaders(res, true);
     const len = assetRes.headers.get('content-length');
     if (len) headers['Content-Length'] = len;
     res.writeHead(200, headers);
@@ -494,13 +625,32 @@ export function createStoreHandler(configOverrides = {}) {
   }
 
   return async function handler(req, res) {
-    const url = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
+    const reqHost = req.headers['x-forwarded-host'] || req.headers.host || '127.0.0.1';
+    const url = new URL(req.url || '/', `https://${reqHost}`);
     const pathname = url.pathname;
 
-    res.setHeader('Access-Control-Allow-Origin', cfg.appOrigin);
+    const reqOrigin = String(req.headers.origin || '').trim().replace(/\/$/, '');
+    const sameOriginHttps = `https://${reqHost}`;
+    const sameOriginHttp = !cfg.isVercelProd ? `http://${reqHost}` : '';
+    const originAllowed = Boolean(
+      reqOrigin &&
+      (cfg.allowedOrigins.has(reqOrigin) || reqOrigin === sameOriginHttps || (sameOriginHttp && reqOrigin === sameOriginHttp))
+    );
+
+    if (originAllowed) {
+      res.setHeader('Access-Control-Allow-Origin', reqOrigin);
+      res.setHeader('Vary', 'Origin');
+    }
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+
     if (req.method === 'OPTIONS') {
+      setSecurityHeaders(res, true);
+      if (reqOrigin && !originAllowed) {
+        res.writeHead(403);
+        res.end();
+        return;
+      }
       res.writeHead(204);
       res.end();
       return;
@@ -511,9 +661,11 @@ export function createStoreHandler(configOverrides = {}) {
         return sendJson(res, 200, {
           ok: true,
           firebaseConfigured: Boolean(cfg.firebaseApiKey && cfg.firebaseProjectId),
+          firestoreAdminConfigured: Boolean(cfg.serviceAccount && cfg.firebaseProjectId),
           razorpayConfigured: Boolean(cfg.razorpayKeyId && cfg.razorpayKeySecret),
           stripeConfigured: Boolean(cfg.stripeSecretKey),
           githubProxyConfigured: Boolean(cfg.githubToken && cfg.githubRepo),
+          tokenSecretConfigured: cfg.tokenSecretConfigured,
           sandboxMode: cfg.sandboxMode,
           plans: Object.values(PLANS),
         });
@@ -574,7 +726,7 @@ export function createStoreHandler(configOverrides = {}) {
           email: user.email,
           idToken,
           mode: 'sandbox',
-          licensed: license?.status === 'active',
+          licensed: isLicenseActive(license),
           license,
         });
       }
@@ -583,11 +735,11 @@ export function createStoreHandler(configOverrides = {}) {
         const user = await authenticateRequest(req);
         if (!user) return sendJson(res, 401, { error: 'Sign in required.' });
         const lic = await getLicenseForUser(user);
-        const active = lic?.status === 'active' || lic?.licensed === true;
+        const active = isLicenseActive(lic);
         return sendJson(res, 200, {
           uid: user.uid,
           email: user.email,
-          licensed: Boolean(active),
+          licensed: active,
           license: lic,
         });
       }
@@ -596,8 +748,8 @@ export function createStoreHandler(configOverrides = {}) {
         const user = await authenticateRequest(req);
         if (!user) return sendJson(res, 401, { error: 'Sign in to access downloads.' });
         const lic = await getLicenseForUser(user);
-        if (!(lic?.status === 'active' || lic?.licensed === true)) {
-          return sendJson(res, 403, { error: 'Active NetMirror license required before downloading builds.' });
+        if (!isLicenseActive(lic)) {
+          return sendJson(res, 403, { error: 'Active 1-year NetMirror license required before downloading builds.' });
         }
         const dlToken = cfg.githubToken
           ? issueSandboxToken(cfg.tokenSecret, {
@@ -609,6 +761,7 @@ export function createStoreHandler(configOverrides = {}) {
         return sendJson(res, 200, {
           licenseKey: lic.licenseKey,
           planName: lic.planName,
+          expiresAt: lic.expiresAt || '',
           releaseTag: cfg.githubReleaseTag,
           artifacts: buildDownloads(cfg, dlToken),
         });
@@ -636,28 +789,25 @@ export function createStoreHandler(configOverrides = {}) {
         const plan = PLANS[body?.planId] || PLANS.personal;
         const provider = String(body?.provider || (cfg.razorpayKeyId ? 'razorpay' : cfg.stripeSecretKey ? 'stripe' : 'sandbox'));
 
+        if (!cfg.sandboxMode && !(cfg.serviceAccount && cfg.firebaseProjectId)) {
+          return sendJson(res, 503, { error: 'FIREBASE_SERVICE_ACCOUNT_JSON must be configured before accepting live payments.' });
+        }
+
         if (provider === 'razorpay' && cfg.razorpayKeyId && cfg.razorpayKeySecret) {
-          const authHeader = Buffer.from(`${cfg.razorpayKeyId}:${cfg.razorpayKeySecret}`).toString('base64');
-          const rzpRes = await fetch('https://api.razorpay.com/v1/orders', {
-            method: 'POST',
-            headers: {
-              Authorization: `Basic ${authHeader}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              amount: plan.priceInr * 100,
-              currency: 'INR',
-              receipt: `nm_${user.uid.slice(0, 12)}_${Date.now()}`,
-              notes: { uid: user.uid, email: user.email, planId: plan.id },
-            }),
+          const rzpOrder = await razorpayRequest('POST', '/v1/orders', {
+            amount: plan.priceInr * 100,
+            currency: 'INR',
+            receipt: `nm_${user.uid.slice(0, 12)}_${Date.now()}`,
+            notes: { uid: user.uid, planId: plan.id },
           });
-          const order = await rzpRes.json();
-          if (!rzpRes.ok) return sendJson(res, 502, { error: order?.error?.description || 'Razorpay order error' });
+          if (!rzpOrder.ok) {
+            return sendJson(res, 502, { error: rzpOrder.data?.error?.description || 'Razorpay order error' });
+          }
           return sendJson(res, 200, {
             provider: 'razorpay',
-            orderId: order.id,
-            amount: order.amount,
-            currency: order.currency,
+            orderId: rzpOrder.data.id,
+            amount: rzpOrder.data.amount,
+            currency: rzpOrder.data.currency,
             keyId: cfg.razorpayKeyId,
             plan,
           });
@@ -712,8 +862,8 @@ export function createStoreHandler(configOverrides = {}) {
           provider: 'sandbox',
           orderId,
           orderToken,
-          amount: plan.priceUsd,
-          currency: 'USD',
+          amount: plan.priceInr,
+          currency: 'INR',
           plan,
         });
       }
@@ -722,21 +872,62 @@ export function createStoreHandler(configOverrides = {}) {
         const user = await authenticateRequest(req);
         if (!user) return sendJson(res, 401, { error: 'Sign in required.' });
         const body = parseJsonSafe(await readRawBody(req));
-        const provider = String(body?.provider || '');
+        if (!body) return sendJson(res, 400, { error: 'Invalid JSON request body.' });
+        const provider = String(body.provider || '');
 
         if (provider === 'razorpay') {
-          if (!cfg.razorpayKeySecret) return sendJson(res, 503, { error: 'Razorpay secret missing.' });
-          const orderId = String(body?.razorpay_order_id || '');
-          const paymentId = String(body?.razorpay_payment_id || '');
-          const sig = String(body?.razorpay_signature || '');
+          if (!cfg.razorpayKeyId || !cfg.razorpayKeySecret) {
+            return sendJson(res, 503, { error: 'Razorpay credentials missing.' });
+          }
+          const orderId = String(body.razorpay_order_id || '').trim();
+          const paymentId = String(body.razorpay_payment_id || '').trim();
+          const sig = String(body.razorpay_signature || '').trim().toLowerCase();
+          if (!VALID_RZP_ORDER_RE.test(orderId) || !VALID_RZP_PAY_RE.test(paymentId) || !VALID_HEX64_RE.test(sig)) {
+            return sendJson(res, 400, { error: 'Malformed Razorpay verification parameters.' });
+          }
           const expected = signHmac(cfg.razorpayKeySecret, `${orderId}|${paymentId}`);
           if (!timingSafeHexEqual(sig, expected)) {
             return sendJson(res, 400, { error: 'Invalid Razorpay payment signature.' });
           }
+
+          // Cross-check order ownership and captured INR amount directly with Razorpay REST API.
+          const orderRes = await razorpayRequest('GET', `/v1/orders/${encodeURIComponent(orderId)}`);
+          if (!orderRes.ok || !orderRes.data?.id) {
+            return sendJson(res, 502, { error: 'Could not verify Razorpay order with gateway.' });
+          }
+          if (orderRes.data.notes?.uid !== user.uid) {
+            return sendJson(res, 403, { error: 'Razorpay order belongs to a different account.' });
+          }
+
+          const plan = PLANS[orderRes.data.notes?.planId] || PLANS.personal;
+          const minPaise = plan.priceInr * 100;
+          const payRes = await razorpayRequest('GET', `/v1/payments/${encodeURIComponent(paymentId)}`);
+          if (!payRes.ok || !payRes.data?.id) {
+            return sendJson(res, 502, { error: 'Could not retrieve Razorpay payment status.' });
+          }
+          const payment = payRes.data;
+          if (payment.order_id !== orderId) {
+            return sendJson(res, 400, { error: 'Razorpay payment does not match order.' });
+          }
+          if (String(payment.currency || '').toUpperCase() !== 'INR' || Number(payment.amount) < minPaise) {
+            return sendJson(res, 400, { error: 'Razorpay payment currency or amount mismatch.' });
+          }
+          if (payment.status === 'authorized') {
+            const capRes = await razorpayRequest('POST', `/v1/payments/${encodeURIComponent(paymentId)}/capture`, {
+              amount: Number(payment.amount),
+              currency: 'INR',
+            });
+            if (!capRes.ok || capRes.data?.status !== 'captured') {
+              return sendJson(res, 402, { error: 'Authorized Razorpay payment could not be captured.' });
+            }
+          } else if (payment.status !== 'captured') {
+            return sendJson(res, 402, { error: `Razorpay payment is ${payment.status || 'incomplete'}.` });
+          }
+
           const rec = await activateLicense({
             uid: user.uid,
             email: user.email,
-            planId: body?.planId || 'personal',
+            planId: plan.id,
             provider: 'razorpay',
             orderId,
             paymentId,
@@ -789,22 +980,29 @@ export function createStoreHandler(configOverrides = {}) {
 
       if (pathname === '/api/webhooks/razorpay' && req.method === 'POST') {
         const raw = await readRawBody(req);
-        const sig = String(req.headers['x-razorpay-signature'] || '');
+        const sig = String(req.headers['x-razorpay-signature'] || '').trim().toLowerCase();
         if (!cfg.razorpayWebhookSecret) return sendJson(res, 503, { error: 'Webhook secret not configured.' });
         const expected = crypto.createHmac('sha256', cfg.razorpayWebhookSecret).update(raw).digest('hex');
         if (!timingSafeHexEqual(sig, expected)) return sendJson(res, 400, { error: 'Invalid webhook signature.' });
         const event = parseJsonSafe(raw);
-        if (event?.event === 'payment.captured') {
-          const entity = event.payload?.payment?.entity;
-          const uid = entity?.notes?.uid;
-          if (uid) {
+        if (event?.event === 'payment.captured' || event?.event === 'order.paid') {
+          const payment = event.payload?.payment?.entity;
+          const order = event.payload?.order?.entity;
+          const uid = payment?.notes?.uid || order?.notes?.uid;
+          const plan = PLANS[payment?.notes?.planId || order?.notes?.planId] || PLANS.personal;
+          const minPaise = plan.priceInr * 100;
+          if (
+            uid &&
+            String(payment?.currency || 'INR').toUpperCase() === 'INR' &&
+            Number(payment?.amount || 0) >= minPaise
+          ) {
             await activateLicense({
               uid,
-              email: entity.notes?.email || entity.email || '',
-              planId: entity.notes?.planId || 'personal',
+              email: payment?.notes?.email || order?.notes?.email || '',
+              planId: plan.id,
               provider: 'razorpay',
-              orderId: entity.order_id,
-              paymentId: entity.id,
+              orderId: payment.order_id || order?.id,
+              paymentId: payment.id,
             });
           }
         }
@@ -853,6 +1051,7 @@ export function createStoreHandler(configOverrides = {}) {
           '.png': 'image/png',
           '.json': 'application/json',
         }[ext] || 'application/octet-stream';
+        setSecurityHeaders(res, false);
         res.writeHead(200, { 'Content-Type': mime });
         fs.createReadStream(filePath).pipe(res);
         return;
@@ -860,7 +1059,11 @@ export function createStoreHandler(configOverrides = {}) {
 
       return sendJson(res, 404, { error: 'Not found' });
     } catch (err) {
-      return sendJson(res, 500, { error: err?.message || 'Internal server error' });
+      if (err instanceof HttpError) {
+        return sendJson(res, err.statusCode, { error: err.message });
+      }
+      console.error('[store-api]', pathname, err?.message || err);
+      return sendJson(res, 500, { error: cfg.isVercelProd ? 'Internal server error' : (err?.message || 'Internal server error') });
     }
   };
 }

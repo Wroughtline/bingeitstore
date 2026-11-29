@@ -1,25 +1,58 @@
 # NetMirror Distribution Storefront
 
-Minimal React + TypeScript distribution storefront and license portal for **NetMirror** (macOS, Windows, and Android).
+Minimal React + TypeScript storefront and Vercel serverless backend for **NetMirror** (macOS, Windows, and Android) at **₹69 / 1 year**.
 
-## Features
-- **Firebase Authentication**: Email/Password sign-up, sign-in, password reset, and Google Sign-In.
-- **Payment Gateway Verification**: Server-side Razorpay (HMAC-SHA256) and Stripe Checkout session + webhook verification, plus explicit local sandbox checkout when gateway keys are absent in dev.
-- **Firestore License Entitlements**: Writes verified `licenses/{uid}` documents with strict `firestore.rules` (`allow write: if false` from clients).
-- **Gated Downloads & NetMirror App Login**: Only signed-in buyers with `status == "active"` can download platform binaries or unlock the macOS, Windows, and Android NetMirror apps.
-- **Private GitHub Release Proxy**: When `GITHUB_TOKEN` and `GITHUB_REPO` are set in `.env`, the backend issues short-lived HMAC-signed `/api/download/<id>?dt=...` links and streams private GitHub Release assets server-side so your GitHub PAT is never exposed to clients.
+## Core Features
+- **₹69 / 1-Year License**: Grants 365-day access across up to 3 personal devices (macOS Universal, Windows x64/x86, Android APK).
+- **Firebase Authentication (`netprimeo`)**: Email/Password sign-up/sign-in, password reset, and Google Sign-In. Server routes verify Firebase ID tokens before issuing checkout orders or download URLs.
+- **Razorpay Integration**: Creates INR `₹69` orders (`6900` paise), verifies `HMAC-SHA256` checkout signatures + `GET /v1/orders` & `GET /v1/payments` REST checks (auto-capturing authorized payments), prevents cross-user order replay via Firestore `processedOrders`, and verifies `X-Razorpay-Signature` webhooks (`payment.captured` & `order.paid`).
+- **Strict Privacy & Security**:
+  - `Content-Security-Policy`, `Strict-Transport-Security`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, and `Permissions-Policy` enforced in [vercel.json](vercel.json) and API responses.
+  - Strict CORS allowlist, no analytics/ad tracking cookies, owner-read-only `firestore.rules` (`allow write: if false` on `licenses/{uid}`), and 15-minute HMAC-signed `/api/download/<id>?dt=...` URLs so `GITHUB_TOKEN` stays strictly server-side.
 
-## Quick Start (Local Dev)
+## Local Development
 ```bash
 cp .env.example .env
 npm install
-npm run test          # API & payment verification tests
-npm run dev:api       # Terminal 1: API & license verifier on http://127.0.0.1:8787
+npm run test          # Runs Node backend, Razorpay & GitHub proxy tests
+npm run dev:api       # Terminal 1: Local API on http://127.0.0.1:8787
 npm run dev           # Terminal 2: React UI on http://localhost:5173
 ```
 
-## Production Firebase + Payment Setup
-1. Create a Firebase project, enable **Email/Password** and **Google** in Firebase Authentication, and enable **Cloud Firestore**.
-2. Deploy `firestore.rules`: `firebase deploy --only firestore:rules`.
-3. Fill `VITE_FIREBASE_*` and `FIREBASE_SERVICE_ACCOUNT_JSON` plus either `RAZORPAY_*` or `STRIPE_*` credentials in `.env`, set `ALLOW_SANDBOX_MODE=false`.
-4. Copy `firebaseApiKey` and `firebaseProjectId` into `/Users/mohan/patch/shared/web/app-config.json` and run `./scripts/sync-web.sh` so the native macOS, Windows, and Android apps verify the exact same Firebase accounts & licenses.
+## Live Production Setup (Vercel + Firebase + Razorpay)
+
+### 1. Firebase Console (`netprimeo`)
+1. Open **Authentication → Sign-in method**: enable **Email/Password** and **Google**.
+2. Open **Authentication → Settings → Authorized domains**: add your production Vercel domain (e.g. `netmirror-store.vercel.app` and any custom domain).
+3. Open **Firestore Database** and create the database, then deploy `firestore.rules`:
+   ```bash
+   npx firebase-tools deploy --only firestore:rules --project netprimeo
+   ```
+4. Open **Project Settings → Service accounts → Generate new private key**, minify the JSON to one line (`jq -c . serviceAccount.json`), and save it for `FIREBASE_SERVICE_ACCOUNT_JSON`.
+
+### 2. Razorpay Dashboard
+1. Complete KYC & switch from **Test Mode** to **Live Mode** in Razorpay Dashboard.
+2. Under **Account & Settings → API Keys**, generate your live `RAZORPAY_KEY_ID` (`rzp_live_...`) and `RAZORPAY_KEY_SECRET`.
+3. Under **Account & Settings → Webhooks**, add webhook URL:
+   `https://<your-vercel-domain>/api/webhooks/razorpay`
+   Enable events `payment.captured` and `order.paid`, and copy the signing secret into `RAZORPAY_WEBHOOK_SECRET`.
+
+### 3. GitHub Private Release Access (`Wroughtline/netmirror`)
+1. Generate a fine-grained PAT owned by resource owner **`Wroughtline`** (or classic PAT with `repo` scope) granted **Contents: Read** on `Wroughtline/netmirror`.
+2. Store it strictly as a server-only Secret `GITHUB_TOKEN` in Vercel Environment Variables (`GITHUB_REPO=Wroughtline/netmirror`, `GITHUB_RELEASE_TAG=latest`).
+
+### 4. Deploy & Configure Vercel
+1. Link & deploy the repository (or import `Wroughtline/netmirror-store` in the Vercel Dashboard):
+   ```bash
+   npx vercel login
+   npx vercel link
+   ```
+2. Set these Environment Variables in **Vercel → Settings → Environment Variables** (`Production`):
+   - Client config: `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`, `VITE_PAYMENT_PROVIDER=razorpay`, `VITE_RAZORPAY_KEY_ID`
+   - Server Secrets (Secret type): `FIREBASE_SERVICE_ACCOUNT_JSON`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `GITHUB_TOKEN`, `STORE_TOKEN_SECRET` (`openssl rand -hex 32`)
+   - Config: `GITHUB_REPO=Wroughtline/netmirror`, `GITHUB_RELEASE_TAG=latest`, `APP_ORIGIN=https://<your-vercel-domain>`, `ALLOW_SANDBOX_MODE=false`
+3. Deploy production:
+   ```bash
+   npx vercel --prod
+   ```
+4. Update `"storeURL": "https://<your-vercel-domain>"` in the NetMirror app repo `shared/web/app-config.json` and run `./scripts/sync-web.sh` before tagging the next desktop/Android update.

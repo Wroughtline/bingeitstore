@@ -18,32 +18,27 @@ import {
 const DEFAULT_PLANS: Plan[] = [
   {
     id: 'personal',
-    name: 'Personal License',
-    priceUsd: 19,
-    priceInr: 799,
+    name: 'Annual License',
+    priceUsd: 1,
+    priceInr: 69,
+    durationDays: 365,
+    billingCycle: '1 Year',
     maxDevices: 3,
-    summary: 'Single user across macOS, Windows, and Android.',
+    summary: 'Full access for 1 year across macOS, Windows, and Android.',
     features: [
       'macOS Universal, Windows x64/x86 & Android APK',
-      'Activate up to 3 personal devices',
-      'Signed v3.6+ desktop & mobile app updates',
-      'Ad-free playback & local offline downloader',
+      'Valid for 1 full year (365 days) · up to 3 devices',
+      'Signed v3.6+ app updates & ad-free streaming',
+      'Instant Razorpay UPI, cards & netbanking activation',
     ],
   },
-  {
-    id: 'pro',
-    name: 'Pro All-Device',
-    priceUsd: 39,
-    priceInr: 1499,
-    maxDevices: 5,
-    summary: 'Extended device slots with priority release builds.',
-    features: [
-      'Everything in Personal License',
-      'Up to 5 concurrent family or studio devices',
-      'Priority GitHub release mirror & early patches',
-      'Lifetime license key linked to your Firebase login',
-    ],
-  },
+];
+
+const SECURITY_GUARANTEES = [
+  'Zero tracking scripts, ad pixels, or analytics cookies anywhere on site',
+  'Firebase Authentication verified server-side on every licensed request',
+  'Razorpay HMAC-SHA256 signature & gateway order/amount cross-verification',
+  'Owner-only Firestore rules & 15-minute signed download URLs for releases',
 ];
 
 const PLATFORM_TARGETS = [
@@ -143,6 +138,9 @@ export function App() {
             <a href="#pricing" className="nav-link">
               Pricing
             </a>
+            <a href="#security" className="nav-link">
+              Privacy
+            </a>
             <a href="#downloads" className="nav-link">
               Downloads
             </a>
@@ -203,7 +201,7 @@ export function App() {
                   className="btn btn-primary btn-lg"
                   onClick={() => openBuyFlow(plans[0])}
                 >
-                  Get NetMirror — ${plans[0].priceUsd}
+                  Get NetMirror — ₹{plans[0].priceInr} / yr
                 </button>
                 <a href="#downloads" className="btn btn-secondary btn-lg">
                   {session && license?.status === 'active' ? 'Open Downloads' : 'Sign In & Download'}
@@ -248,27 +246,27 @@ export function App() {
           <div className="container">
             <div className="section-head">
               <div>
-                <h2 className="section-title">Choose your license</h2>
+                <h2 className="section-title">1-Year License · Strict Privacy</h2>
                 <p className="section-sub">
-                  Your license attaches directly to your login email. Both Razorpay and Stripe gateways unlock access immediately upon verification.
+                  ₹69 per year unlocks every NetMirror client linked to your Firebase account. Payments settle directly through Razorpay and verify server-side before activating your license.
                 </p>
               </div>
             </div>
 
             <div className="plans-grid">
-              {plans.map((plan, idx) => (
+              {plans.slice(0, 1).map((plan) => (
                 <div
                   key={plan.id}
-                  className={`plan-card ${idx === 1 ? 'plan-card-featured' : ''}`}
+                  className="plan-card plan-card-featured"
                 >
                   <div>
                     <div className="plan-head">
                       <h3 className="plan-name">{plan.name}</h3>
-                      {idx === 1 && <span className="pill pill-accent">All Devices</span>}
+                      <span className="pill pill-accent">1 Year Pass</span>
                     </div>
                     <div className="plan-price-row tabular-nums">
-                      <span className="plan-price">${plan.priceUsd}</span>
-                      <span className="plan-alt-price">/ ₹{plan.priceInr} one-time</span>
+                      <span className="plan-price">₹{plan.priceInr}</span>
+                      <span className="plan-alt-price">/ 1 year · up to {plan.maxDevices} devices</span>
                     </div>
                     <p className="section-sub" style={{ marginBottom: 20 }}>
                       {plan.summary}
@@ -285,17 +283,40 @@ export function App() {
 
                   <button
                     type="button"
-                    className={`btn btn-lg ${idx === 1 ? 'btn-primary' : 'btn-secondary'}`}
+                    className="btn btn-lg btn-primary"
                     style={{ width: '100%' }}
                     onClick={() => openBuyFlow(plan)}
                     disabled={license?.status === 'active' && license.planId === plan.id}
                   >
                     {license?.status === 'active' && license.planId === plan.id
-                      ? 'Current Active Plan'
-                      : `Buy ${plan.name}`}
+                      ? 'Active 1-Year License'
+                      : `Buy 1-Year License — ₹${plan.priceInr}`}
                   </button>
                 </div>
               ))}
+
+              <div className="plan-card" id="security">
+                <div>
+                  <div className="plan-head">
+                    <h3 className="plan-name">Privacy &amp; Security</h3>
+                    <span className="pill">Zero Tracking</span>
+                  </div>
+                  <p className="section-sub" style={{ marginBottom: 20 }}>
+                    Built to minimize data collection: NetMirror never stores card numbers, runs third-party analytics, or exposes release tokens in browser code.
+                  </p>
+                  <ul className="plan-features">
+                    {SECURITY_GUARANTEES.map((item) => (
+                      <li key={item}>
+                        <ShieldIcon />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="alert alert-info" style={{ marginBottom: 0 }}>
+                  Stored fields: Firebase UID, login email, license status/expiry, and Razorpay order reference only.
+                </div>
+              </div>
             </div>
           </div>
         </section>

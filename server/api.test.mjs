@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createStoreHandler } from './api.mjs';
+import vercelApiHandler from '../api/index.mjs';
 
 function startTestServer(overrides = {}) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-store-test-'));
@@ -23,6 +24,7 @@ function startTestServer(overrides = {}) {
     server.listen(0, '127.0.0.1', () => {
       const addr = server.address();
       resolve({
+        storeFile,
         baseUrl: `http://127.0.0.1:${addr.port}`,
         close: () => {
           server.close();
@@ -33,26 +35,43 @@ function startTestServer(overrides = {}) {
   });
 }
 
-test('unpaid user cannot download, sandbox checkout unlocks license & downloads', async () => {
+test('unpaid and expired licenses cannot download, sandbox checkout grants 1-year ₹69 license', async () => {
   const srv = await startTestServer();
   try {
-    // 1. Register user
+    // Disallowed cross-origin preflight must fail 403
+    const badCors = await fetch(`${srv.baseUrl}/api/health`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://attacker.example' },
+    });
+    assert.equal(badCors.status, 403);
+
+    // Health exposes 69 INR 1-year plan and strict security headers
+    const health = await fetch(`${srv.baseUrl}/api/health`);
+    assert.equal(health.status, 200);
+    assert.equal(health.headers.get('x-frame-options'), 'DENY');
+    assert.equal(health.headers.get('x-content-type-options'), 'nosniff');
+    const healthJson = await health.json();
+    assert.equal(healthJson.plans.length, 1);
+    assert.equal(healthJson.plans[0].priceInr, 69);
+    assert.equal(healthJson.plans[0].durationDays, 365);
+
+    // Register user
     const reg = await fetch(`${srv.baseUrl}/api/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: 'buyer@example.com', password: 'password123' }),
     });
     assert.equal(reg.status, 201);
-    const { idToken } = await reg.json();
+    const { idToken, uid } = await reg.json();
     assert.ok(idToken);
 
-    // 2. Downloads must reject before purchase
+    // Downloads must reject before purchase
     const dlBefore = await fetch(`${srv.baseUrl}/api/downloads`, {
       headers: { Authorization: `Bearer ${idToken}` },
     });
     assert.equal(dlBefore.status, 403);
 
-    // 3. Create checkout order
+    // Create & verify 1-year INR 69 checkout
     const ord = await fetch(`${srv.baseUrl}/api/checkout/create`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
@@ -60,9 +79,9 @@ test('unpaid user cannot download, sandbox checkout unlocks license & downloads'
     });
     assert.equal(ord.status, 200);
     const ordJson = await ord.json();
-    assert.ok(ordJson.orderToken);
+    assert.equal(ordJson.amount, 69);
+    assert.equal(ordJson.currency, 'INR');
 
-    // 4. Verify checkout activates license
     const ver = await fetch(`${srv.baseUrl}/api/checkout/verify`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
@@ -72,67 +91,215 @@ test('unpaid user cannot download, sandbox checkout unlocks license & downloads'
     const verJson = await ver.json();
     assert.equal(verJson.licensed, true);
     assert.match(verJson.license.licenseKey, /^NM-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/);
+    const daysValid = (Date.parse(verJson.license.expiresAt) - Date.now()) / (86400 * 1000);
+    assert.ok(daysValid > 364 && daysValid <= 365.1);
 
-    // 5. Downloads unlock and return platform installers
+    // Downloads unlock
     const dlAfter = await fetch(`${srv.baseUrl}/api/downloads`, {
       headers: { Authorization: `Bearer ${idToken}` },
     });
     assert.equal(dlAfter.status, 200);
     const dlJson = await dlAfter.json();
     assert.equal(dlJson.artifacts.length, 5);
+
+    // Expired license must fail closed on /api/license and /api/downloads
+    const storeData = JSON.parse(fs.readFileSync(srv.storeFile, 'utf8'));
+    storeData.licenses[uid].expiresAt = new Date(Date.now() - 60_000).toISOString();
+    fs.writeFileSync(srv.storeFile, JSON.stringify(storeData));
+
+    const licExpired = await fetch(`${srv.baseUrl}/api/license`, {
+      headers: { Authorization: `Bearer ${idToken}` },
+    });
+    assert.equal((await licExpired.json()).licensed, false);
+    const dlExpired = await fetch(`${srv.baseUrl}/api/downloads`, {
+      headers: { Authorization: `Bearer ${idToken}` },
+    });
+    assert.equal(dlExpired.status, 403);
   } finally {
     srv.close();
   }
 });
 
-test('razorpay HMAC signature verification rejects tampering and accepts valid payment', async () => {
+test('razorpay verification enforces HMAC, REST amount/UID cross-check, capture, and anti-replay', async () => {
   const secret = 'rzp_test_secret_123';
+  let capturedCount = 0;
+  const mockOrders = new Map();
+  const mockPayments = new Map();
+
+  const mockRzp = http.createServer((req, res) => {
+    const u = req.url || '';
+    if (u.startsWith('/v1/orders/')) {
+      const oid = decodeURIComponent(u.slice('/v1/orders/'.length));
+      const obj = mockOrders.get(oid);
+      res.writeHead(obj ? 200 : 404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(obj || { error: { description: 'Order not found' } }));
+      return;
+    }
+    if (u.startsWith('/v1/payments/') && u.endsWith('/capture')) {
+      capturedCount += 1;
+      const pid = decodeURIComponent(u.slice('/v1/payments/'.length, -'/capture'.length));
+      const p = mockPayments.get(pid);
+      if (p) p.status = 'captured';
+      res.writeHead(p ? 200 : 404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(p || {}));
+      return;
+    }
+    if (u.startsWith('/v1/payments/')) {
+      const pid = decodeURIComponent(u.slice('/v1/payments/'.length));
+      const obj = mockPayments.get(pid);
+      res.writeHead(obj ? 200 : 404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(obj || { error: { description: 'Payment not found' } }));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise((resolve) => mockRzp.listen(0, '127.0.0.1', resolve));
+  const rzpPort = mockRzp.address().port;
+
   const srv = await startTestServer({
     RAZORPAY_KEY_ID: 'rzp_test_1',
     RAZORPAY_KEY_SECRET: secret,
+    RAZORPAY_API_BASE: `http://127.0.0.1:${rzpPort}`,
   });
+
   try {
-    const reg = await fetch(`${srv.baseUrl}/api/auth/register`, {
+    const regA = await fetch(`${srv.baseUrl}/api/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'rzp@example.com', password: 'password123' }),
+      body: JSON.stringify({ email: 'rzpa@example.com', password: 'password123' }),
     });
-    const { idToken } = await reg.json();
+    const userA = await regA.json();
+
+    const regB = await fetch(`${srv.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'rzpb@example.com', password: 'password123' }),
+    });
+    const userB = await regB.json();
+
+    const ordId = 'order_Test69Rs01';
+    const payId = 'pay_Test69Rs01';
+    mockOrders.set(ordId, { id: ordId, amount: 6900, currency: 'INR', notes: { uid: userA.uid, planId: 'personal' } });
+    mockPayments.set(payId, { id: payId, order_id: ordId, amount: 6900, currency: 'INR', status: 'authorized' });
 
     // Tampered signature -> 400
-    const bad = await fetch(`${srv.baseUrl}/api/checkout/verify`, {
+    const badSig = await fetch(`${srv.baseUrl}/api/checkout/verify`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${userA.idToken}` },
       body: JSON.stringify({
         provider: 'razorpay',
-        planId: 'pro',
-        razorpay_order_id: 'order_123',
-        razorpay_payment_id: 'pay_456',
+        razorpay_order_id: ordId,
+        razorpay_payment_id: payId,
         razorpay_signature: 'deadbeef'.repeat(8),
       }),
     });
-    assert.equal(bad.status, 400);
+    assert.equal(badSig.status, 400);
 
-    // Valid HMAC signature -> 200 & Pro plan unlocked
-    const sig = crypto.createHmac('sha256', secret).update('order_123|pay_456').digest('hex');
-    const good = await fetch(`${srv.baseUrl}/api/checkout/verify`, {
+    // Different account trying to claim userA's order -> 403
+    const sigGood = crypto.createHmac('sha256', secret).update(`${ordId}|${payId}`).digest('hex');
+    const wrongUser = await fetch(`${srv.baseUrl}/api/checkout/verify`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${userB.idToken}` },
       body: JSON.stringify({
         provider: 'razorpay',
-        planId: 'pro',
-        razorpay_order_id: 'order_123',
-        razorpay_payment_id: 'pay_456',
-        razorpay_signature: sig,
+        razorpay_order_id: ordId,
+        razorpay_payment_id: payId,
+        razorpay_signature: sigGood,
+      }),
+    });
+    assert.equal(wrongUser.status, 403);
+
+    // Underpaid order amount -> 400
+    const lowOrd = 'order_UnderPaid1';
+    const lowPay = 'pay_UnderPaid1';
+    mockOrders.set(lowOrd, { id: lowOrd, amount: 100, currency: 'INR', notes: { uid: userA.uid, planId: 'personal' } });
+    mockPayments.set(lowPay, { id: lowPay, order_id: lowOrd, amount: 100, currency: 'INR', status: 'captured' });
+    const sigLow = crypto.createHmac('sha256', secret).update(`${lowOrd}|${lowPay}`).digest('hex');
+    const lowRes = await fetch(`${srv.baseUrl}/api/checkout/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${userA.idToken}` },
+      body: JSON.stringify({
+        provider: 'razorpay',
+        razorpay_order_id: lowOrd,
+        razorpay_payment_id: lowPay,
+        razorpay_signature: sigLow,
+      }),
+    });
+    assert.equal(lowRes.status, 400);
+
+    // Valid 69 INR authorized Razorpay payment -> captured + 1-year active license
+    const good = await fetch(`${srv.baseUrl}/api/checkout/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${userA.idToken}` },
+      body: JSON.stringify({
+        provider: 'razorpay',
+        razorpay_order_id: ordId,
+        razorpay_payment_id: payId,
+        razorpay_signature: sigGood,
       }),
     });
     assert.equal(good.status, 200);
     const goodJson = await good.json();
     assert.equal(goodJson.licensed, true);
-    assert.equal(goodJson.license.planId, 'pro');
-    assert.equal(goodJson.license.maxDevices, 5);
+    assert.equal(goodJson.license.planId, 'personal');
+    assert.equal(goodJson.license.maxDevices, 3);
+    assert.equal(capturedCount, 1);
+
+    // Replay of same order by a different account or malformed IDs is rejected
+    const replayOther = await fetch(`${srv.baseUrl}/api/checkout/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${userB.idToken}` },
+      body: JSON.stringify({
+        provider: 'razorpay',
+        razorpay_order_id: ordId,
+        razorpay_payment_id: payId,
+        razorpay_signature: sigGood,
+      }),
+    });
+    assert.equal(replayOther.status, 403);
   } finally {
     srv.close();
+    mockRzp.close();
+  }
+});
+
+test('production env forces sandbox off and requires Firestore service account', async () => {
+  const srv = await startTestServer({
+    VERCEL_ENV: 'production',
+    ALLOW_SANDBOX_MODE: 'true',
+    VITE_FIREBASE_API_KEY: 'dummy',
+    VITE_FIREBASE_PROJECT_ID: 'dummy',
+    FIREBASE_SERVICE_ACCOUNT_JSON: '',
+  });
+  try {
+    const h = await (await fetch(`${srv.baseUrl}/api/health`)).json();
+    assert.equal(h.sandboxMode, false);
+    assert.equal(h.firestoreAdminConfigured, false);
+    const reg = await fetch(`${srv.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'prod@example.com', password: 'password123' }),
+    });
+    assert.equal(reg.status, 403);
+  } finally {
+    srv.close();
+  }
+});
+
+test('vercel serverless api/index.mjs default handler responds to /api/health', async () => {
+  const server = http.createServer(vercelApiHandler);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const addr = server.address();
+    const res = await fetch(`http://127.0.0.1:${addr.port}/api/health`);
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.ok, true);
+    assert.equal(json.plans[0].priceInr, 69);
+  } finally {
+    server.close();
   }
 });
 

@@ -67,17 +67,23 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
       if (order.provider === 'razorpay' && order.orderId && order.keyId) {
         await loadRazorpayScript();
+        type RzpInstance = {
+          open: () => void;
+          on: (event: string, cb: (resp: { error?: { description?: string } }) => void) => void;
+        };
         const RazorpayCtor = (
-          window as unknown as { Razorpay: new (opts: Record<string, unknown>) => { open: () => void } }
+          window as unknown as { Razorpay: new (opts: Record<string, unknown>) => RzpInstance }
         ).Razorpay;
         const rzp = new RazorpayCtor({
           key: order.keyId,
           amount: order.amount,
           currency: order.currency,
           name: 'NetMirror',
-          description: plan.name,
+          description: `${plan.name} (1 Year · ₹${plan.priceInr})`,
           order_id: order.orderId,
           prefill: { email: session.email },
+          notes: { planId: plan.id },
+          retry: { enabled: true, max_count: 2 },
           theme: { color: '#E50914' },
           handler: async (resp: Record<string, string>) => {
             try {
@@ -99,6 +105,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           modal: {
             ondismiss: () => setBusy(false),
           },
+        });
+        rzp.on('payment.failed', (resp) => {
+          setError(resp?.error?.description || 'Razorpay payment failed. Try again.');
+          setBusy(false);
         });
         rzp.open();
         return;
@@ -147,13 +157,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
         <div className="release-row" style={{ marginBottom: 16 }}>
           <div>
-            <div className="release-platform">{plan.name}</div>
+            <div className="release-platform">{plan.name} · 1 Year</div>
             <div className="release-arch">
               Up to {plan.maxDevices} devices · {session.email}
             </div>
           </div>
           <div className="tabular-nums" style={{ fontWeight: 800, fontSize: 18 }}>
-            ${plan.priceUsd} / ₹{plan.priceInr}
+            ₹{plan.priceInr}/yr
           </div>
         </div>
 
@@ -166,9 +176,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               onClick={() => setProvider('razorpay')}
               disabled={!health?.razorpayConfigured}
             >
-              <div style={{ fontSize: 14, fontWeight: 700 }}>Razorpay</div>
+              <div style={{ fontSize: 14, fontWeight: 700 }}>Razorpay (Recommended)</div>
               <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                {health?.razorpayConfigured ? `UPI / Cards (₹${plan.priceInr})` : 'Add Razorpay keys'}
+                {health?.razorpayConfigured ? `UPI, Cards & NetBanking (₹${plan.priceInr}/yr)` : 'Add RAZORPAY_KEY_ID & SECRET'}
               </div>
             </button>
             <button
@@ -179,7 +189,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             >
               <div style={{ fontSize: 14, fontWeight: 700 }}>Stripe</div>
               <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                {health?.stripeConfigured ? `Global Cards ($${plan.priceUsd})` : 'Add Stripe keys'}
+                {health?.stripeConfigured ? `Global Cards ($${plan.priceUsd}/yr)` : 'Optional global fallback'}
               </div>
             </button>
           </div>
@@ -190,11 +200,16 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               onClick={() => setProvider('sandbox')}
               style={{ width: '100%' }}
             >
-              <div style={{ fontSize: 14, fontWeight: 700 }}>Sandbox Test Payment</div>
+              <div style={{ fontSize: 14, fontWeight: 700 }}>Local Dev Sandbox Checkout</div>
               <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                Instant local verification for development preview (${plan.priceUsd} USD test order)
+                Simulates ₹{plan.priceInr} / 1-year unlock in local development only
               </div>
             </button>
+          )}
+          {health && !health.razorpayConfigured && !health.stripeConfigured && !health.sandboxMode && (
+            <div className="alert alert-error" style={{ marginTop: 10, marginBottom: 0 }}>
+              Payment gateway not yet configured. Add <code>RAZORPAY_KEY_ID</code>, <code>RAZORPAY_KEY_SECRET</code>, and <code>FIREBASE_SERVICE_ACCOUNT_JSON</code> in Vercel Environment Variables.
+            </div>
           )}
         </div>
 
@@ -209,15 +224,18 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           className="btn btn-primary btn-lg"
           style={{ width: '100%' }}
           onClick={startPayment}
-          disabled={busy}
+          disabled={
+            busy ||
+            Boolean(health && !health.razorpayConfigured && !health.stripeConfigured && !health.sandboxMode)
+          }
         >
           {busy
             ? 'Processing payment…'
             : provider === 'razorpay'
-              ? `Pay ₹${plan.priceInr} with Razorpay`
+              ? `Pay ₹${plan.priceInr} for 1 Year (Razorpay)`
               : provider === 'stripe'
                 ? `Continue to Stripe ($${plan.priceUsd})`
-                : `Pay $${plan.priceUsd} (Test Checkout)`}
+                : `Pay ₹${plan.priceInr} (Test Checkout)`}
         </button>
       </div>
     </div>

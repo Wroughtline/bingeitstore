@@ -5,6 +5,8 @@ export interface Plan {
   name: string;
   priceUsd: number;
   priceInr: number;
+  durationDays?: number;
+  billingCycle?: string;
   maxDevices: number;
   summary: string;
   features: string[];
@@ -20,6 +22,7 @@ export interface LicenseRecord {
   maxDevices: number;
   licenseKey: string;
   provider: string;
+  expiresAt?: string;
   updatedAt: string;
 }
 
@@ -35,8 +38,11 @@ export interface DownloadArtifact {
 export interface HealthStatus {
   ok: boolean;
   firebaseConfigured: boolean;
+  firestoreAdminConfigured?: boolean;
   razorpayConfigured: boolean;
   stripeConfigured: boolean;
+  githubProxyConfigured?: boolean;
+  tokenSecretConfigured?: boolean;
   sandboxMode: boolean;
   plans: Plan[];
 }
@@ -71,7 +77,7 @@ export function fetchLicenseStatus(session: AuthSession) {
 }
 
 export function fetchDownloads(session: AuthSession) {
-  return apiFetch<{ licenseKey: string; planName: string; artifacts: DownloadArtifact[] }>(
+  return apiFetch<{ licenseKey: string; planName: string; expiresAt?: string; artifacts: DownloadArtifact[] }>(
     '/api/downloads',
     {},
     session
@@ -126,7 +132,10 @@ export function loadRazorpayScript(): Promise<void> {
       s.src = 'https://checkout.razorpay.com/v1/checkout.js';
       s.async = true;
       s.onload = () => resolve();
-      s.onerror = () => reject(new Error('Could not load Razorpay checkout SDK.'));
+      s.onerror = () => {
+        rzpPromise = null;
+        reject(new Error('Could not load Razorpay checkout SDK.'));
+      };
       document.head.appendChild(s);
     });
   }

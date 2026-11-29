@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.git/
+.vercel/
+.env
+.env.*
+server/.data/
+server/api.test.mjs
+*.log
+tsconfig.tsbuildinfo
+.DS_Store

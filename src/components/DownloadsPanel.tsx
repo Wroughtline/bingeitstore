@@ -109,7 +109,8 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
             </span>
           </div>
           <p className="section-sub">
-            Open NetMirror on macOS, Windows, or Android and sign in with <strong style={{ color: 'var(--ink)' }}>{session.email}</strong> to run the app.
+            Open NetMirror on macOS, Windows, or Android and sign in with <strong style={{ color: 'var(--ink)' }}>{session.email}</strong> to run the app
+            {license.expiresAt ? ` · valid through ${new Date(license.expiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}.
           </p>
         </div>
 
