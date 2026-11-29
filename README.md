@@ -23,7 +23,7 @@ npm run dev           # Terminal 2: React UI on http://localhost:5173
 
 ### 1. Firebase Console (`netprimeo`)
 1. Open **Authentication → Sign-in method**: enable **Email/Password** and **Google**.
-2. Open **Authentication → Settings → Authorized domains**: add your production Vercel domain (e.g. `netmirror-store.vercel.app` and any custom domain).
+2. Open **Authentication → Settings → Authorized domains**: add your production Vercel domain (e.g. `bingeitstore.vercel.app` and any custom domain).
 3. Open **Firestore Database** and create the database, then deploy `firestore.rules`:
    ```bash
    npx firebase-tools deploy --only firestore:rules --project netprimeo
@@ -37,12 +37,12 @@ npm run dev           # Terminal 2: React UI on http://localhost:5173
    `https://<your-vercel-domain>/api/webhooks/razorpay`
    Enable events `payment.captured` and `order.paid`, and copy the signing secret into `RAZORPAY_WEBHOOK_SECRET`.
 
-### 3. GitHub Private Release Access (`Wroughtline/netmirror`)
-1. Generate a fine-grained PAT owned by resource owner **`Wroughtline`** (or classic PAT with `repo` scope) granted **Contents: Read** on `Wroughtline/netmirror`.
-2. Store it strictly as a server-only Secret `GITHUB_TOKEN` in Vercel Environment Variables (`GITHUB_REPO=Wroughtline/netmirror`, `GITHUB_RELEASE_TAG=latest`).
+### 3. GitHub Private Release Access (`Wroughtline/bingeIt`)
+1. Generate a fine-grained PAT owned by resource owner **`Wroughtline`** (or classic PAT with `repo` scope) granted **Contents: Read** on `Wroughtline/bingeIt`.
+2. Store it strictly as a server-only Secret `GITHUB_TOKEN` in Vercel Environment Variables (`GITHUB_REPO=Wroughtline/bingeIt`, `GITHUB_RELEASE_TAG=latest`).
 
 ### 4. Deploy & Configure Vercel
-1. Link & deploy the repository (or import `Wroughtline/netmirror-store` in the Vercel Dashboard):
+1. Link & deploy the repository (or import `Wroughtline/bingeitstore` in the Vercel Dashboard):
    ```bash
    npx vercel login
    npx vercel link
@@ -50,7 +50,7 @@ npm run dev           # Terminal 2: React UI on http://localhost:5173
 2. Set these Environment Variables in **Vercel → Settings → Environment Variables** (`Production`):
    - Client config: `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`, `VITE_PAYMENT_PROVIDER=razorpay`, `VITE_RAZORPAY_KEY_ID`
    - Server Secrets (Secret type): `FIREBASE_SERVICE_ACCOUNT_JSON`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `GITHUB_TOKEN`, `STORE_TOKEN_SECRET` (`openssl rand -hex 32`)
-   - Config: `GITHUB_REPO=Wroughtline/netmirror`, `GITHUB_RELEASE_TAG=latest`, `APP_ORIGIN=https://<your-vercel-domain>`, `ALLOW_SANDBOX_MODE=false`
+   - Config: `GITHUB_REPO=Wroughtline/bingeIt`, `GITHUB_RELEASE_TAG=latest`, `APP_ORIGIN=https://<your-vercel-domain>`, `ALLOW_SANDBOX_MODE=false`
 3. Deploy production:
    ```bash
    npx vercel --prod
