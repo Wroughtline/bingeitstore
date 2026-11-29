@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { AuthSession } from '../lib/firebase';
 import {
   createCheckoutOrder,
@@ -38,6 +38,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [provider, setProvider] = useState<ProviderOption>(defaultProvider);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setProvider(defaultProvider);
@@ -46,6 +47,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
   useEffect(() => {
     if (!plan) return;
+    closeBtnRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !busy) onClose();
     };
@@ -86,7 +88,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           prefill: { email: session.email },
           notes: { planId: plan.id },
           retry: { enabled: true, max_count: 2 },
-          theme: { color: '#E50914' },
+          theme: { color: '#7C3AED' },
           handler: async (resp: Record<string, string>) => {
             try {
               const verified = await verifyCheckoutPayment(session, {
@@ -145,9 +147,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       <div className="modal-panel">
         <div className="modal-head">
           <h2 id="checkout-title" className="modal-title">
-            Complete purchase
+            COMPLETE PURCHASE
           </h2>
           <button
+            ref={closeBtnRef}
             type="button"
             className="icon-btn"
             aria-label="Close checkout dialog"
@@ -164,7 +167,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               Up to {plan.maxDevices} devices · {session.email}
             </div>
           </div>
-          <div className="tabular-nums" style={{ fontWeight: 800, fontSize: 18 }}>
+          <div className="tabular-nums" style={{ fontWeight: 900, fontSize: 20 }}>
             ₹{plan.priceInr}/yr
           </div>
         </div>
@@ -178,7 +181,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               onClick={() => setProvider('razorpay')}
               disabled={!health?.razorpayConfigured}
             >
-              <div style={{ fontSize: 14, fontWeight: 700 }}>Razorpay (Recommended)</div>
+              <div style={{ fontSize: 13, fontWeight: 700, letterSpacing: '0.08em' }}>RAZORPAY</div>
               <div style={{ fontSize: 12, color: 'var(--muted)' }}>
                 {health?.razorpayConfigured ? `UPI, Cards & NetBanking (₹${plan.priceInr}/yr)` : 'Add RAZORPAY_KEY_ID & SECRET'}
               </div>
@@ -189,7 +192,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               onClick={() => setProvider('stripe')}
               disabled={!health?.stripeConfigured}
             >
-              <div style={{ fontSize: 14, fontWeight: 700 }}>Stripe</div>
+              <div style={{ fontSize: 13, fontWeight: 700, letterSpacing: '0.08em' }}>STRIPE</div>
               <div style={{ fontSize: 12, color: 'var(--muted)' }}>
                 {health?.stripeConfigured ? `Global Cards ($${plan.priceUsd}/yr)` : 'Optional global fallback'}
               </div>
@@ -202,7 +205,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               onClick={() => setProvider('sandbox')}
               style={{ width: '100%' }}
             >
-              <div style={{ fontSize: 14, fontWeight: 700 }}>Local Dev Sandbox Checkout</div>
+              <div style={{ fontSize: 13, fontWeight: 700, letterSpacing: '0.08em' }}>LOCAL DEV SANDBOX</div>
               <div style={{ fontSize: 12, color: 'var(--muted)' }}>
                 Simulates ₹{plan.priceInr} / 1-year unlock in local development only
               </div>
@@ -223,7 +226,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
         <button
           type="button"
-          className="btn btn-primary btn-lg"
+          className="btn btn-gradient btn-lg"
           style={{ width: '100%' }}
           onClick={startPayment}
           disabled={
@@ -232,12 +235,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           }
         >
           {busy
-            ? 'Processing payment…'
+            ? 'PROCESSING PAYMENT…'
             : provider === 'razorpay'
-              ? `Pay ₹${plan.priceInr} for 1 Year (Razorpay)`
+              ? `PAY ₹${plan.priceInr} FOR 1 YEAR`
               : provider === 'stripe'
-                ? `Continue to Stripe ($${plan.priceUsd})`
-                : `Pay ₹${plan.priceInr} (Test Checkout)`}
+                ? `CONTINUE TO STRIPE ($${plan.priceUsd})`
+                : `PAY ₹${plan.priceInr} (TEST CHECKOUT)`}
         </button>
       </div>
     </div>

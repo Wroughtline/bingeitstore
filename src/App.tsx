@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AuthModal } from './components/AuthModal';
+import { CaptureLightbox } from './components/CaptureLightbox';
+import { CaptureShowcase } from './components/CaptureShowcase';
 import { CheckoutModal } from './components/CheckoutModal';
 import { DownloadsPanel } from './components/DownloadsPanel';
-import { BrandMark, CheckIcon, PlatformIcon, ShieldIcon } from './components/Icons';
+import { BrandMark, PlatformIcon } from './components/Icons';
+import { PricingSection } from './components/PricingSection';
+import { RolodexHero, type CaptureItem } from './components/RolodexHero';
 import { signOutAccount, subscribeAuth, type AuthSession } from './lib/firebase';
 import {
   fetchDownloads,
@@ -34,13 +38,6 @@ const DEFAULT_PLANS: Plan[] = [
   },
 ];
 
-const SECURITY_GUARANTEES = [
-  'Zero tracking scripts, ad pixels, or analytics cookies anywhere on site',
-  'Firebase Authentication verified server-side on every licensed request',
-  'Razorpay HMAC-SHA256 signature & gateway order/amount cross-verification',
-  'Owner-only Firestore rules & 15-minute signed download URLs for releases',
-];
-
 const PLATFORM_TARGETS = [
   { name: 'macOS', detail: 'Universal .dmg & .zip (arm64 + Intel)', version: 'v3.6.0' },
   { name: 'Windows', detail: 'Portable Static EXE (x64 & x86)', version: 'v3.6.0' },
@@ -59,6 +56,7 @@ export function App() {
   const [authInitialMode, setAuthInitialMode] = useState<'signin' | 'signup'>('signin');
   const [checkoutPlan, setCheckoutPlan] = useState<Plan | null>(null);
   const [pendingCheckoutPlan, setPendingCheckoutPlan] = useState<Plan | null>(null);
+  const [inspectedCapture, setInspectedCapture] = useState<CaptureItem | null>(null);
 
   useEffect(() => {
     fetchHealth().then(setHealth).catch(() => {});
@@ -94,7 +92,6 @@ export function App() {
     syncPortalState(session);
   }, [session, syncPortalState]);
 
-  // Complete Stripe redirect returns (?checkout=success&provider=stripe&session_id=...)
   useEffect(() => {
     if (!session) return;
     const params = new URLSearchParams(window.location.search);
@@ -114,6 +111,8 @@ export function App() {
   }, [session, syncPortalState]);
 
   const plans = health?.plans?.length ? health.plans : DEFAULT_PLANS;
+  const activePlan = plans[0];
+  const hasActiveLicense = license?.status === 'active';
 
   function openBuyFlow(plan: Plan) {
     if (!session) {
@@ -127,57 +126,62 @@ export function App() {
 
   return (
     <>
+      <a href="#main-content" className="skip-link">
+        SKIP TO CONTENT
+      </a>
+
       <header className="site-header">
-        <div className="container nav-inner">
+        <div className="nav-inner">
           <a href="#" className="brand">
             <BrandMark />
-            <span>NetMirror</span>
+            <span>NETMIRROR</span>
+            <span className="live-dot" title="Live v3.6.0 distribution" aria-hidden="true" />
           </a>
 
           <nav className="nav-links" aria-label="Primary">
-            <a href="#pricing" className="nav-link">
-              Pricing
+            <a href="#captures" className="nav-link">
+              CAPTURES
             </a>
-            <a href="#security" className="nav-link">
-              Privacy
+            <a href="#pricing" className="nav-link">
+              PRICING
             </a>
             <a href="#downloads" className="nav-link">
-              Downloads
+              PORTAL
             </a>
           </nav>
 
           <div className="nav-actions">
             {session ? (
               <>
-                <span className={`pill nav-email-pill ${license?.status === 'active' ? 'pill-ok' : ''}`}>
+                <span className={`pill nav-email-pill ${hasActiveLicense ? 'pill-ok' : ''}`}>
                   {session.email}
                 </span>
                 <button
                   type="button"
-                  className="btn btn-ghost"
+                  className="btn btn-nav-plain"
                   onClick={() => signOutAccount()}
                 >
-                  Sign Out
+                  SIGN OUT
                 </button>
               </>
             ) : (
               <>
                 <button
                   type="button"
-                  className="btn btn-ghost"
+                  className="btn btn-nav-plain btn-nav-signin"
                   onClick={() => {
                     setAuthInitialMode('signin');
                     setAuthModalOpen(true);
                   }}
                 >
-                  Sign In
+                  SIGN IN
                 </button>
                 <button
                   type="button"
-                  className="btn btn-primary"
-                  onClick={() => openBuyFlow(plans[0])}
+                  className="btn btn-gradient"
+                  onClick={() => openBuyFlow(activePlan)}
                 >
-                  Buy License
+                  GET PASS
                 </button>
               </>
             )}
@@ -185,150 +189,42 @@ export function App() {
         </div>
       </header>
 
-      <main>
-        <section className="section">
-          <div className="container hero-grid">
-            <div>
-              <h1 className="hero-title">
-                Minimal native streaming across Mac, Windows, and Android.
-              </h1>
-              <p className="hero-copy">
-                Purchase one license linked to your Firebase account. Sign in inside NetMirror on any supported platform to unlock playback, offline downloads, and automatic updates.
-              </p>
-              <div className="hero-actions">
-                <button
-                  type="button"
-                  className="btn btn-primary btn-lg"
-                  onClick={() => openBuyFlow(plans[0])}
-                >
-                  Get NetMirror — ₹{plans[0].priceInr} / yr
-                </button>
-                <a href="#downloads" className="btn btn-secondary btn-lg">
-                  {session && license?.status === 'active' ? 'Open Downloads' : 'Sign In & Download'}
-                </a>
-              </div>
-              <div className="hero-meta">
-                <span className="hero-meta-item">
-                  <ShieldIcon />
-                  Firebase-verified app access
-                </span>
-                <span className="hero-meta-item">
-                  <CheckIcon />
-                  Signed macOS, Windows &amp; Android builds
-                </span>
-              </div>
-            </div>
+      <main id="main-content">
+        <RolodexHero
+          priceInr={activePlan.priceInr}
+          hasActiveLicense={hasActiveLicense}
+          onPrimaryAction={() => {
+            if (hasActiveLicense) {
+              document.getElementById('downloads')?.scrollIntoView({ behavior: 'smooth' });
+            } else {
+              openBuyFlow(activePlan);
+            }
+          }}
+          onInspectCapture={setInspectedCapture}
+        />
 
-            <aside className="surface-card" aria-label="Supported builds">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <strong style={{ fontSize: 15 }}>Release Artifacts</strong>
-                <span className="pill mono tabular-nums">v3.6.0</span>
-              </div>
-              <div className="release-list">
-                {PLATFORM_TARGETS.map((item) => (
-                  <div className="release-row" key={item.name}>
-                    <div className="release-row-left">
-                      <PlatformIcon platform={item.name} />
-                      <div>
-                        <div className="release-platform">{item.name}</div>
-                        <div className="release-arch">{item.detail}</div>
-                      </div>
-                    </div>
-                    <span className="pill mono tabular-nums">{item.version}</span>
-                  </div>
-                ))}
-              </div>
-            </aside>
-          </div>
-        </section>
+        <CaptureShowcase onInspectCapture={setInspectedCapture} />
 
-        <section id="pricing" className="section">
+        <PricingSection
+          plan={activePlan}
+          license={license}
+          hasSession={Boolean(session)}
+          onSignIn={() => {
+            setAuthInitialMode('signin');
+            setAuthModalOpen(true);
+          }}
+          onBuyPlan={openBuyFlow}
+        />
+
+        <section id="downloads" className="editorial-section">
           <div className="container">
-            <div className="section-head">
-              <div>
-                <h2 className="section-title">1-Year License · Strict Privacy</h2>
-                <p className="section-sub">
-                  ₹69 per year unlocks every NetMirror client linked to your Firebase account. Payments settle directly through Razorpay and verify server-side before activating your license.
+            <div className="section-header-block">
+              <h2 className="section-display">PORTAL &amp; BUILDS</h2>
+              <div className="section-deck">
+                <p className="section-lead">
+                  Authenticated accounts with an active license download signed builds below and unlock the macOS, Windows, and Android clients using the same credentials.
                 </p>
-              </div>
-            </div>
-
-            <div className="plans-grid">
-              {plans.slice(0, 1).map((plan) => (
-                <div
-                  key={plan.id}
-                  className="plan-card plan-card-featured"
-                >
-                  <div>
-                    <div className="plan-head">
-                      <h3 className="plan-name">{plan.name}</h3>
-                      <span className="pill pill-accent">1 Year Pass</span>
-                    </div>
-                    <div className="plan-price-row tabular-nums">
-                      <span className="plan-price">₹{plan.priceInr}</span>
-                      <span className="plan-alt-price">/ 1 year · up to {plan.maxDevices} devices</span>
-                    </div>
-                    <p className="section-sub" style={{ marginBottom: 20 }}>
-                      {plan.summary}
-                    </p>
-                    <ul className="plan-features">
-                      {plan.features.map((feat) => (
-                        <li key={feat}>
-                          <CheckIcon />
-                          <span>{feat}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <button
-                    type="button"
-                    className="btn btn-lg btn-primary"
-                    style={{ width: '100%' }}
-                    onClick={() => openBuyFlow(plan)}
-                    disabled={license?.status === 'active' && license.planId === plan.id}
-                  >
-                    {license?.status === 'active' && license.planId === plan.id
-                      ? 'Active 1-Year License'
-                      : `Buy 1-Year License — ₹${plan.priceInr}`}
-                  </button>
-                </div>
-              ))}
-
-              <div className="plan-card" id="security">
-                <div>
-                  <div className="plan-head">
-                    <h3 className="plan-name">Privacy &amp; Security</h3>
-                    <span className="pill">Zero Tracking</span>
-                  </div>
-                  <p className="section-sub" style={{ marginBottom: 20 }}>
-                    Built to minimize data collection: NetMirror never stores card numbers, runs third-party analytics, or exposes release tokens in browser code.
-                  </p>
-                  <ul className="plan-features">
-                    {SECURITY_GUARANTEES.map((item) => (
-                      <li key={item}>
-                        <ShieldIcon />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <div className="alert alert-info" style={{ marginBottom: 0 }}>
-                  Stored fields: Firebase UID, login email, license status/expiry, and Razorpay order reference only.
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section id="downloads" className="section">
-          <div className="container">
-            <div className="section-head">
-              <div>
-                <h2 className="section-title">Downloads &amp; app activation</h2>
-                <p className="section-sub">
-                  Authenticated accounts with an active license download official builds here and unlock the desktop and Android NetMirror apps using the same credentials.
-                </p>
+                <span className="pill mono tabular-nums">RELEASE V3.6.0</span>
               </div>
             </div>
 
@@ -343,19 +239,44 @@ export function App() {
                 setAuthModalOpen(true);
               }}
               onChoosePlan={() => {
-                const el = document.getElementById('pricing');
-                el?.scrollIntoView({ behavior: 'smooth' });
+                document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' });
               }}
               onRefresh={() => syncPortalState(session)}
             />
+
+            <div className="platform-strip" aria-label="Supported client architectures">
+              {PLATFORM_TARGETS.map((item) => (
+                <div className="release-row" key={item.name}>
+                  <div className="release-row-left">
+                    <PlatformIcon platform={item.name} />
+                    <div>
+                      <div className="release-platform">{item.name}</div>
+                      <div className="release-arch">{item.detail}</div>
+                    </div>
+                  </div>
+                  <span className="pill mono tabular-nums">{item.version}</span>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
       </main>
 
       <footer className="site-footer">
-        <div className="container footer-inner">
-          <span>NetMirror Distribution Portal · macOS, Windows, Android</span>
-          <span className="mono">Firebase Auth + Licensed Binary Gate</span>
+        <div className="container">
+          <p className="footer-wordmark" aria-hidden="true">
+            NETMIRROR
+          </p>
+          <div className="footer-grid">
+            <span>NETMIRROR DISTRIBUTION PORTAL · MACOS, WINDOWS, ANDROID</span>
+            <nav className="footer-links" aria-label="Footer">
+              <a href="#captures" className="footer-link">CAPTURES</a>
+              <a href="#pricing" className="footer-link">PRICING</a>
+              <a href="#security" className="footer-link">PRIVACY</a>
+              <a href="#downloads" className="footer-link">PORTAL</a>
+            </nav>
+            <span className="mono">FIREBASE AUTH + LICENSED BINARY GATE</span>
+          </div>
         </div>
       </footer>
 
@@ -384,6 +305,11 @@ export function App() {
           setLicense(activated);
           syncPortalState(session);
         }}
+      />
+
+      <CaptureLightbox
+        item={inspectedCapture}
+        onClose={() => setInspectedCapture(null)}
       />
     </>
   );

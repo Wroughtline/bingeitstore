@@ -36,15 +36,17 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
   if (!session) {
     return (
       <div className="portal-box">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
           <LockIcon size={20} />
-          <h3 style={{ margin: 0, fontSize: 18 }}>Sign in required for installers</h3>
+          <h3 style={{ margin: 0, fontSize: '1.125rem', fontWeight: 700, letterSpacing: '0.12em' }}>
+            SIGN IN REQUIRED FOR INSTALLERS
+          </h3>
         </div>
-        <p className="section-sub" style={{ marginBottom: 20 }}>
-          Downloads and license activation are tied to your NetMirror account. Sign in first, then complete checkout to unlock installers.
+        <p className="section-lead" style={{ marginBottom: 22, fontSize: '1rem' }}>
+          Downloads and license activation are bound to your Firebase account. Sign in first, then complete checkout to unlock signed macOS, Windows, and Android binaries.
         </p>
-        <button type="button" className="btn btn-primary" onClick={onRequestAuth}>
-          Sign In to Continue
+        <button type="button" className="btn btn-gradient" onClick={onRequestAuth}>
+          SIGN IN TO CONTINUE
         </button>
       </div>
     );
@@ -53,7 +55,9 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
   if (loading) {
     return (
       <div className="portal-box" aria-live="polite">
-        <p className="section-sub">Checking license status for {session.email}…</p>
+        <p className="section-lead" style={{ fontSize: '1rem' }}>
+          Verifying license status for {session.email}…
+        </p>
       </div>
     );
   }
@@ -64,8 +68,8 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
         <div className="alert alert-error" role="alert">
           {error}
         </div>
-        <button type="button" className="btn btn-secondary" onClick={onRefresh}>
-          Retry Check
+        <button type="button" className="btn btn-glass" onClick={onRefresh}>
+          RETRY CHECK
         </button>
       </div>
     );
@@ -76,20 +80,22 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
       <div className="portal-box">
         <div className="license-bar" style={{ borderBottom: 'none', marginBottom: 0, paddingBottom: 0 }}>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
-              <h3 style={{ margin: 0, fontSize: 18 }}>No active license yet</h3>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, flexWrap: 'wrap' }}>
+              <h3 style={{ margin: 0, fontSize: '1.125rem', fontWeight: 700, letterSpacing: '0.12em' }}>
+                NO ACTIVE LICENSE YET
+              </h3>
               <span className="pill">{session.email}</span>
             </div>
-            <p className="section-sub">
-              Purchase a 1-year license (₹69/yr) to unlock downloads and sign in inside the macOS, Windows, and Android apps.
+            <p className="section-lead" style={{ fontSize: '1rem' }}>
+              Purchase a 1-year pass (₹69/yr) to unlock installers and sign in inside the macOS, Windows, and Android apps.
             </p>
           </div>
-          <div style={{ display: 'flex', gap: 10 }}>
-            <button type="button" className="btn btn-ghost" onClick={onRefresh}>
-              Refresh Status
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-glass" onClick={onRefresh}>
+              REFRESH STATUS
             </button>
-            <button type="button" className="btn btn-primary" onClick={onChoosePlan}>
-              Purchase License
+            <button type="button" className="btn btn-gradient" onClick={onChoosePlan}>
+              PURCHASE PASS
             </button>
           </div>
         </div>
@@ -101,15 +107,17 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
     <div className="portal-box">
       <div className="license-bar">
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6, flexWrap: 'wrap' }}>
-            <h3 style={{ margin: 0, fontSize: 18 }}>{license.planName}</h3>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, flexWrap: 'wrap' }}>
+            <h3 style={{ margin: 0, fontSize: '1.125rem', fontWeight: 700, letterSpacing: '0.12em' }}>
+              {license.planName}
+            </h3>
             <span className="pill pill-ok">
               <CheckIcon size={13} />
-              Active
+              ACTIVE
             </span>
           </div>
-          <p className="section-sub">
-            Open NetMirror on macOS, Windows, or Android and sign in with <strong style={{ color: 'var(--ink)' }}>{session.email}</strong> to run the app
+          <p className="section-lead" style={{ fontSize: '0.95rem' }}>
+            Open NetMirror on macOS, Windows, or Android and sign in with <strong style={{ color: '#FFFFFF', fontWeight: 700 }}>{session.email}</strong>
             {license.expiresAt ? ` · valid through ${new Date(license.expiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}.
           </p>
         </div>
@@ -119,7 +127,7 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
           <button
             type="button"
             className="icon-btn"
-            style={{ width: 28, height: 28 }}
+            style={{ width: 30, height: 30 }}
             aria-label="Copy license key"
             onClick={copyKey}
           >
@@ -141,14 +149,14 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
               </div>
             </div>
             <a
-              className="btn btn-secondary"
+              className="btn btn-glass"
               href={item.url}
               target={item.url.startsWith('/') ? undefined : '_blank'}
               rel={item.url.startsWith('/') ? undefined : 'noreferrer'}
               download={item.filename}
             >
               <DownloadIcon size={15} />
-              Download
+              DOWNLOAD
             </a>
           </div>
         ))}

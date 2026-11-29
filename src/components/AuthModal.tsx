@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   createAccount,
   isFirebaseConfigured,
@@ -27,6 +27,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const emailInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setMode(initialMode);
@@ -36,6 +37,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   useEffect(() => {
     if (!open) return;
+    emailInputRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -113,7 +115,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       <div className="modal-panel">
         <div className="modal-head">
           <h2 id="auth-modal-title" className="modal-title">
-            {mode === 'signin' ? 'Sign in to NetMirror' : 'Create NetMirror account'}
+            {mode === 'signin' ? 'SIGN IN TO NETMIRROR' : 'CREATE NETMIRROR ID'}
           </h2>
           <button
             type="button"
@@ -142,7 +144,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               setError('');
             }}
           >
-            Sign In
+            SIGN IN
           </button>
           <button
             type="button"
@@ -154,7 +156,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               setError('');
             }}
           >
-            Create Account
+            CREATE ID
           </button>
         </div>
 
@@ -173,6 +175,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <div className="field">
             <label htmlFor="nm-auth-email">Email</label>
             <input
+              ref={emailInputRef}
               id="nm-auth-email"
               className="input"
               type="email"
@@ -200,15 +203,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
           <button
             type="submit"
-            className="btn btn-primary btn-lg"
-            style={{ width: '100%', marginTop: 4 }}
+            className="btn btn-gradient btn-lg"
+            style={{ width: '100%', marginTop: 6 }}
             disabled={busy}
           >
             {busy
-              ? 'Working…'
+              ? 'AUTHENTICATING…'
               : mode === 'signin'
-                ? 'Sign In'
-                : 'Create Account'}
+                ? 'SIGN IN'
+                : 'CREATE ACCOUNT'}
           </button>
         </form>
 
@@ -216,15 +219,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <>
             <button
               type="button"
-              className="btn btn-secondary btn-lg"
+              className="btn btn-glass btn-lg"
               style={{ width: '100%', marginTop: 10 }}
               onClick={handleGoogle}
               disabled={busy}
             >
-              Continue with Google
+              CONTINUE WITH GOOGLE
             </button>
             {mode === 'signin' && (
-              <div style={{ marginTop: 12, textAlign: 'right' }}>
+              <div style={{ marginTop: 14, textAlign: 'right' }}>
                 <button
                   type="button"
                   onClick={handleReset}

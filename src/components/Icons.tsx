@@ -6,13 +6,13 @@ interface IconProps {
 
 export const BrandMark: React.FC<IconProps> = ({ size = 22 }) => (
   <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
-    <rect width="32" height="32" rx="7" fill="#18181C" stroke="rgba(255,255,255,0.14)" />
-    <path d="M9 24V8h3.4l7.2 10.6V8H23v16h-3.4l-7.2-10.6V24H9z" fill="#E50914" />
+    <rect width="32" height="32" rx="6" fill="#FFFFFF" fillOpacity="0.08" stroke="rgba(255,255,255,0.35)" />
+    <path d="M9 24V8h3.4l7.2 10.6V8H23v16h-3.4l-7.2-10.6V24H9z" fill="#FFFFFF" />
   </svg>
 );
 
 export const CheckIcon: React.FC<IconProps> = ({ size = 16 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <polyline points="20 6 9 17 4 12" />
   </svg>
 );
@@ -49,6 +49,15 @@ export const CloseIcon: React.FC<IconProps> = ({ size = 16 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <line x1="18" y1="6" x2="6" y2="18" />
     <line x1="6" y1="6" x2="18" y2="18" />
+  </svg>
+);
+
+export const ExpandIcon: React.FC<IconProps> = ({ size = 15 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <polyline points="15 3 21 3 21 9" />
+    <polyline points="9 21 3 21 3 15" />
+    <line x1="21" y1="3" x2="14" y2="10" />
+    <line x1="3" y1="21" x2="10" y2="14" />
   </svg>
 );
 

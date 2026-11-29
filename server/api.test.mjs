@@ -14,6 +14,12 @@ function startTestServer(overrides = {}) {
   const handler = createStoreHandler({
     STORE_FILE: storeFile,
     ALLOW_SANDBOX_MODE: 'true',
+    VITE_FIREBASE_API_KEY: '',
+    VITE_FIREBASE_PROJECT_ID: '',
+    FIREBASE_API_KEY: '',
+    FIREBASE_PROJECT_ID: '',
+    FIREBASE_SERVICE_ACCOUNT_JSON: '',
+    GITHUB_TOKEN: '',
     RAZORPAY_KEY_ID: '',
     RAZORPAY_KEY_SECRET: '',
     STRIPE_SECRET_KEY: '',

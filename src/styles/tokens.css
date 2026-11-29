@@ -1,23 +1,64 @@
+@font-face {
+  font-family: 'Aspekta';
+  src: url('/fonts/Aspekta-300.woff2') format('woff2');
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Aspekta';
+  src: url('/fonts/Aspekta-500.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Aspekta';
+  src: url('/fonts/Aspekta-700.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Aspekta';
+  src: url('/fonts/Aspekta-900.woff2') format('woff2');
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
-  --bg: #09090b;
-  --surface: #111114;
-  --surface-2: #18181c;
+  --bg: #050505;
+  --surface: #111111;
+  --surface-glass: rgba(255, 255, 255, 0.05);
+  --surface-elevated: rgba(17, 17, 17, 0.82);
+  --pricing-bg: #0B0216;
+  --calc-bg: #1A0B2E;
+  --purple-glow: #7C3AED;
   --border: rgba(255, 255, 255, 0.1);
-  --border-strong: rgba(255, 255, 255, 0.18);
-  --ink: #fafafa;
-  --muted: #a1a1aa;
-  --accent: #e50914;
-  --accent-hover: #f61b26;
-  --ok: #22c55e;
+  --border-strong: rgba(255, 255, 255, 0.24);
+  --ink: #FFFFFF;
+  --muted: #999999;
+  --ink-dark: #111111;
+  --muted-dark: #52525B;
+  --cyan: #06B6D4;
+  --pink: #EC4899;
+  --accent-gradient: linear-gradient(to right, #06B6D4, #EC4899);
+  --live-red: #EF4444;
+  --ok: #22C55E;
   --ok-surface: rgba(34, 197, 94, 0.12);
-  --ok-border: rgba(34, 197, 94, 0.32);
-  --warn: #f59e0b;
-  --font-sans: 'Schibsted Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+  --ok-border: rgba(34, 197, 94, 0.34);
+  --font-sans: 'Aspekta', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 12px;
-  --max-w: 1120px;
+  --perspective: 2000px;
+  --max-w: 90rem;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-calc: 32px;
 }
 
 *,
@@ -29,6 +70,7 @@
 html {
   scroll-behavior: smooth;
   color-scheme: dark;
+  background-color: var(--bg);
 }
 
 body {
@@ -36,24 +78,60 @@ body {
   background-color: var(--bg);
   color: var(--ink);
   font-family: var(--font-sans);
-  font-size: 16px;
-  line-height: 1.55;
+  font-size: 1.125rem;
+  font-weight: 300;
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  overflow-x: hidden;
+  scrollbar-color: rgba(255, 255, 255, 0.2) var(--bg);
+}
+
+h1,
+h2,
+h3,
+h4 {
+  text-transform: uppercase;
+  font-family: var(--font-sans);
 }
 
 ::selection {
-  background: var(--accent);
-  color: #ffffff;
+  background: var(--cyan);
+  color: #050505;
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 1.5rem;
+  z-index: 200;
+  padding: 0.75rem 1.25rem;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  text-decoration: none;
+  border-radius: 999px;
+  transition: top 0.2s ease;
+}
+
+.skip-link:focus {
+  top: 1rem;
 }
 
 @media (prefers-reduced-motion: reduce) {
