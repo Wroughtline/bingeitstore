@@ -110,7 +110,7 @@ export function createConfig(overrides = {}) {
     allowedOrigins,
     isVercelProd,
     isVercel: Boolean(env.VERCEL),
-    releasesBase: (env.GITHUB_RELEASES_BASE || 'https://github.com/Wroughtline/bingeIt/releases/download/v3.8.1').replace(/\/$/, ''),
+    releasesBase: (env.GITHUB_RELEASES_BASE || 'https://github.com/Wroughtline/bingeIt/releases/download/v3.8.2').replace(/\/$/, ''),
     githubToken: (env.GITHUB_TOKEN || '').trim(),
     githubRepo: (env.GITHUB_REPO || 'Wroughtline/bingeIt').trim(),
     githubReleaseTag: (env.GITHUB_RELEASE_TAG || 'latest').trim(),
@@ -568,24 +568,72 @@ export function createStoreHandler(configOverrides = {}) {
     return { uid: user.uid };
   }
 
-  async function streamGithubAsset(res, artifact) {
+  async function fetchTargetGithubRelease(tagName) {
     const ghHeaders = {
       Authorization: `Bearer ${cfg.githubToken}`,
       Accept: 'application/vnd.github+json',
       'User-Agent': 'BingeIt-Store',
     };
-    const relPath = cfg.githubReleaseTag === 'latest'
+    const relPath = !tagName || tagName === 'latest'
       ? 'latest'
-      : `tags/${encodeURIComponent(cfg.githubReleaseTag)}`;
+      : `tags/${encodeURIComponent(tagName)}`;
     const relRes = await fetch(`${cfg.githubApiBase}/repos/${cfg.githubRepo}/releases/${relPath}`, {
       headers: ghHeaders,
     });
     if (!relRes.ok) {
-      return sendJson(res, 502, {
-        error: `GitHub release lookup failed (${relRes.status}) for ${cfg.githubRepo}. Verify GITHUB_TOKEN has Contents: Read access to this repository.`,
+      return { ok: false, status: relRes.status };
+    }
+    return { ok: true, release: await relRes.json() };
+  }
+
+  async function fetchGithubAssetText(asset) {
+    if (!asset?.url) return '';
+    let assetRes = await fetch(asset.url, {
+      headers: {
+        Authorization: `Bearer ${cfg.githubToken}`,
+        Accept: 'application/octet-stream',
+        'User-Agent': 'BingeIt-Store',
+      },
+      redirect: 'manual',
+    });
+    if (assetRes.status >= 300 && assetRes.status < 400) {
+      const location = assetRes.headers.get('location');
+      if (!location) return '';
+      assetRes = await fetch(location, {
+        headers: { 'User-Agent': 'BingeIt-Store' },
       });
     }
-    const release = await relRes.json();
+    if (!assetRes.ok) return '';
+    return assetRes.text();
+  }
+
+  function parseSha256Sums(text) {
+    const map = {};
+    for (const line of String(text || '').split(/\r?\n/)) {
+      const m = line.trim().match(/^([a-f0-9]{64})\s+\*?(.+)$/i);
+      if (m) {
+        map[m[2].trim()] = m[1].toLowerCase();
+      }
+    }
+    return map;
+  }
+
+  function requestOrigin(req) {
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+    if (!host) return cfg.appOrigin || '';
+    const protoRaw = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+    const proto = protoRaw || (req.socket?.encrypted ? 'https' : (host.startsWith('127.0.0.1') || host.startsWith('localhost') ? 'http' : 'https'));
+    return `${proto}://${host}`;
+  }
+
+  async function streamGithubAsset(res, artifact) {
+    const relOut = await fetchTargetGithubRelease(cfg.githubReleaseTag);
+    if (!relOut.ok) {
+      return sendJson(res, 502, {
+        error: `GitHub release lookup failed (${relOut.status}) for ${cfg.githubRepo}. Verify GITHUB_TOKEN has Contents: Read access to this repository.`,
+      });
+    }
+    const release = relOut.release;
     const asset = (release.assets || []).find((a) => a.name === artifact.filename);
     if (!asset?.url) {
       return sendJson(res, 404, {
@@ -741,6 +789,68 @@ export function createStoreHandler(configOverrides = {}) {
           email: user.email,
           licensed: active,
           license: lic,
+        });
+      }
+
+      if (pathname === '/api/updates/latest' && req.method === 'GET') {
+        const user = await authenticateRequest(req);
+        if (!user) return sendJson(res, 401, { error: 'Sign in required to check for updates.' });
+        const lic = await getLicenseForUser(user);
+        if (!isLicenseActive(lic)) {
+          return sendJson(res, 403, { error: 'Active 1-year BingeIt license required for updates.' });
+        }
+        const origin = requestOrigin(req);
+        if (!cfg.githubToken) {
+          const fallbackTagMatch = cfg.releasesBase.match(/\/download\/([^/]+)$/);
+          const tag = fallbackTagMatch ? fallbackTagMatch[1] : 'v3.8.2';
+          setSecurityHeaders(res, true);
+          return sendJson(res, 200, {
+            tag_name: tag,
+            name: `BingeIt ${tag}`,
+            body: 'Includes latest catalog showcase refinements and stability updates.',
+            html_url: origin || 'https://bingeitstore.vercel.app',
+            assets: RELEASE_ARTIFACTS.map((item) => ({
+              name: item.filename,
+              browser_download_url: `${cfg.releasesBase}/${item.filename}`,
+              size: 0,
+              sha256: '',
+            })),
+          });
+        }
+        const relOut = await fetchTargetGithubRelease(cfg.githubReleaseTag);
+        if (!relOut.ok || !relOut.release?.tag_name) {
+          return sendJson(res, 502, {
+            error: `Update lookup failed (${relOut.status || 502}) for ${cfg.githubRepo}.`,
+          });
+        }
+        const release = relOut.release;
+        const sumsAsset = (release.assets || []).find((a) => a.name === 'SHA256SUMS.txt');
+        const shaMap = sumsAsset ? parseSha256Sums(await fetchGithubAssetText(sumsAsset)) : {};
+        const dlToken = issueSandboxToken(cfg.tokenSecret, {
+          kind: 'download',
+          uid: user.uid,
+          exp: Date.now() + 20 * 60 * 1000,
+        });
+        const assets = [];
+        for (const item of RELEASE_ARTIFACTS) {
+          const ghAsset = (release.assets || []).find((a) => a.name === item.filename);
+          if (!ghAsset) continue;
+          assets.push({
+            name: item.filename,
+            browser_download_url: `${origin}/api/download/${item.id}?dt=${encodeURIComponent(dlToken)}`,
+            size: Number(ghAsset.size || 0),
+            sha256: shaMap[item.filename] || '',
+          });
+        }
+        res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+        setSecurityHeaders(res, true);
+        return sendJson(res, 200, {
+          tag_name: release.tag_name,
+          name: release.name || release.tag_name,
+          body: release.body || '',
+          html_url: origin || 'https://bingeitstore.vercel.app',
+          published_at: release.published_at || '',
+          assets,
         });
       }
 

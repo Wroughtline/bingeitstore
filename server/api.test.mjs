@@ -312,6 +312,7 @@ test('vercel serverless api/index.mjs default handler responds to /api/health', 
 test('private GitHub release proxy issues signed download URLs and streams APK without exposing PAT', async () => {
   const fakePat = 'github_pat_test_secret_token_value';
   const apkBytes = Buffer.from('PK\x03\x04FAKE_APK_PAYLOAD_BINARY');
+  const apkSha = crypto.createHash('sha256').update(apkBytes).digest('hex');
   let sawPatOnRelease = false;
   let sawAssetRedirectTarget = false;
   let leakedPatOnRedirect = false;
@@ -323,11 +324,30 @@ test('private GitHub release proxy issues signed download URLs and streams APK w
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         tag_name: 'v3.5.0',
-        assets: [{
-          name: 'BingeIt-android.apk',
-          url: `http://127.0.0.1:${addr.port}/repos/Wroughtline/netmirror/releases/assets/99`,
-        }],
+        body: 'Release notes without PAT',
+        assets: [
+          {
+            name: 'BingeIt-android.apk',
+            size: apkBytes.length,
+            url: `http://127.0.0.1:${addr.port}/repos/Wroughtline/netmirror/releases/assets/99`,
+          },
+          {
+            name: 'SHA256SUMS.txt',
+            size: 100,
+            url: `http://127.0.0.1:${addr.port}/repos/Wroughtline/netmirror/releases/assets/100`,
+          },
+        ],
       }));
+      return;
+    }
+    if (req.url === '/repos/Wroughtline/netmirror/releases/assets/100') {
+      if (req.headers.authorization !== `Bearer ${fakePat}`) {
+        res.writeHead(404);
+        res.end();
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end(`${apkSha}  BingeIt-android.apk\n`);
       return;
     }
     if (req.url === '/repos/Wroughtline/netmirror/releases/assets/99') {
@@ -408,6 +428,26 @@ test('private GitHub release proxy issues signed download URLs and streams APK w
     assert.equal(sawPatOnRelease, true);
     assert.equal(sawAssetRedirectTarget, true);
     assert.equal(leakedPatOnRedirect, false);
+
+    // Licensed client checks /api/updates/latest without needing any GitHub token
+    const unauthUpd = await fetch(`${srv.baseUrl}/api/updates/latest`);
+    assert.equal(unauthUpd.status, 401);
+
+    const updRes = await fetch(`${srv.baseUrl}/api/updates/latest`, {
+      headers: { Authorization: `Bearer ${idToken}` },
+    });
+    assert.equal(updRes.status, 200);
+    const updText = await updRes.text();
+    assert.equal(updText.includes(fakePat), false, 'PAT must never appear in update manifest');
+    const updJson = JSON.parse(updText);
+    assert.equal(updJson.tag_name, 'v3.5.0');
+    const apkUpd = updJson.assets.find((a) => a.name === 'BingeIt-android.apk');
+    assert.ok(apkUpd?.browser_download_url.startsWith(`${srv.baseUrl}/api/download/android-apk?dt=`));
+    assert.equal(apkUpd?.sha256, crypto.createHash('sha256').update(apkBytes).digest('hex'));
+
+    const binFromUpd = await fetch(apkUpd.browser_download_url);
+    assert.equal(binFromUpd.status, 200);
+    assert.deepEqual(Buffer.from(await binFromUpd.arrayBuffer()), apkBytes);
   } finally {
     srv.close();
     mockGithub.close();
