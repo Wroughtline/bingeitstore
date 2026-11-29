@@ -134,7 +134,7 @@ export function App() {
         <div className="nav-inner">
           <a href="#" className="brand">
             <BrandMark />
-            <span>NETMIRROR</span>
+            <span>BINGEIT</span>
             <span className="live-dot" title="Online" aria-hidden="true" />
           </a>
 
@@ -252,16 +252,16 @@ export function App() {
       <footer className="site-footer">
         <div className="container">
           <p className="footer-wordmark" aria-hidden="true">
-            NETMIRROR
+            BINGEIT
           </p>
           <div className="footer-grid">
-            <span>NETMIRROR · MACOS · WINDOWS · ANDROID</span>
+            <span>BINGEIT · MACOS · WINDOWS · ANDROID</span>
             <nav className="footer-links" aria-label="Footer">
               <a href="#showcase" className="footer-link">SHOWCASE</a>
               <a href="#pricing" className="footer-link">PRICING</a>
               <a href="#downloads" className="footer-link">DOWNLOADS</a>
             </nav>
-            <span className="mono">V3.6.0</span>
+            <span className="mono">V3.7.0</span>
           </div>
         </div>
       </footer>

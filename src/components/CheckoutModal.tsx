@@ -82,13 +82,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           key: order.keyId,
           amount: order.amount,
           currency: order.currency,
-          name: 'NetMirror',
+          name: 'BingeIt',
           description: `${plan.name} (1 Year · ₹${plan.priceInr})`,
           order_id: order.orderId,
           prefill: { email: session.email },
           notes: { planId: plan.id },
           retry: { enabled: true, max_count: 2 },
-          theme: { color: '#111111' },
+          theme: { color: '#18181B' },
           handler: async (resp: Record<string, string>) => {
             try {
               const verified = await verifyCheckoutPayment(session, {

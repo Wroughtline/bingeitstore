@@ -1,6 +1,6 @@
-# NetMirror Distribution Storefront
+# BingeIt Distribution Storefront
 
-Minimal React + TypeScript storefront and Vercel serverless backend for **NetMirror** (macOS, Windows, and Android) at **₹69 / 1 year**.
+Minimal React + TypeScript storefront and Vercel serverless backend for **BingeIt** (macOS, Windows, and Android) at **₹69 / 1 year**.
 
 ## Core Features
 - **₹69 / 1-Year License**: Grants 365-day access across up to 3 personal devices (macOS Universal, Windows x64/x86, Android APK).
@@ -55,4 +55,4 @@ npm run dev           # Terminal 2: React UI on http://localhost:5173
    ```bash
    npx vercel --prod
    ```
-4. Update `"storeURL": "https://<your-vercel-domain>"` in the NetMirror app repo `shared/web/app-config.json` and run `./scripts/sync-web.sh` before tagging the next desktop/Android update.
+4. Update `"storeURL": "https://<your-vercel-domain>"` in the BingeIt app repo `shared/web/app-config.json` and run `./scripts/sync-web.sh` before tagging the next desktop/Android update.

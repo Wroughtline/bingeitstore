@@ -115,7 +115,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       <div className="modal-panel">
         <div className="modal-head">
           <h2 id="auth-modal-title" className="modal-title">
-            {mode === 'signin' ? 'SIGN IN TO NETMIRROR' : 'CREATE NETMIRROR ID'}
+            {mode === 'signin' ? 'SIGN IN TO BINGEIT' : 'CREATE BINGEIT ID'}
           </h2>
           <button
             type="button"

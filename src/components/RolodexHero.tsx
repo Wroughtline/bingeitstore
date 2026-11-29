@@ -18,7 +18,7 @@ const CUBE_FACES: Array<CaptureItem & { faceClass: string }> = [
     faceClass: 'cube-face--front',
     title: 'HOME',
     src: '/screenshots/device-home.webp',
-    alt: 'NetMirror Home interface',
+    alt: 'BingeIt Home interface',
     objectPosition: '50% 24%',
   },
   {
@@ -26,7 +26,7 @@ const CUBE_FACES: Array<CaptureItem & { faceClass: string }> = [
     faceClass: 'cube-face--bottom',
     title: 'MOVIES',
     src: '/screenshots/device-movies.webp',
-    alt: 'NetMirror Movies view',
+    alt: 'BingeIt Movies view',
     objectPosition: '50% 26%',
   },
   {
@@ -34,7 +34,7 @@ const CUBE_FACES: Array<CaptureItem & { faceClass: string }> = [
     faceClass: 'cube-face--back',
     title: 'TOP 10',
     src: '/screenshots/device-catalog.webp',
-    alt: 'NetMirror Top 10 catalog view',
+    alt: 'BingeIt Top 10 catalog view',
     objectPosition: '50% 38%',
   },
   {
@@ -42,7 +42,7 @@ const CUBE_FACES: Array<CaptureItem & { faceClass: string }> = [
     faceClass: 'cube-face--top',
     title: 'SEARCH',
     src: '/screenshots/device-search.webp',
-    alt: 'NetMirror Search view',
+    alt: 'BingeIt Search view',
     objectPosition: '50% 10%',
   },
 ];
@@ -112,15 +112,15 @@ export const RolodexHero: React.FC<RolodexHeroProps> = ({
   }, []);
 
   return (
-    <section ref={heroRef} className="hero-rolodex" aria-label="NetMirror">
+    <section ref={heroRef} className="hero-rolodex" aria-label="BingeIt">
       <div className="hero-bg-wordmark" aria-hidden="true">
         <h1 ref={bgTitleRef} className="hero-title">
-          NETMIRROR
+          BINGEIT
         </h1>
       </div>
 
       <div className="cube-stage">
-        <div ref={cubeRef} className="cube-wrapper" role="group" aria-label="NetMirror previews">
+        <div ref={cubeRef} className="cube-wrapper" role="group" aria-label="BingeIt previews">
           {CUBE_FACES.map((face) => (
             <button
               key={face.id}

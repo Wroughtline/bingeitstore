@@ -9,7 +9,7 @@ const FEATURED_ITEM: CaptureItem = {
   id: 'featured-landscape',
   title: 'WIDESCREEN STREAM',
   src: '/screenshots/device-landscape-home.webp',
-  alt: 'NetMirror widescreen interface',
+  alt: 'BingeIt widescreen interface',
   objectPosition: '50% 50%',
 };
 
@@ -18,28 +18,28 @@ const SUB_ITEMS: CaptureItem[] = [
     id: 'sub-movies',
     title: 'MOVIES',
     src: '/screenshots/device-movies.webp',
-    alt: 'NetMirror Movies view',
+    alt: 'BingeIt Movies view',
     objectPosition: '50% 28%',
   },
   {
     id: 'sub-catalog',
     title: 'TOP 10',
     src: '/screenshots/device-catalog.webp',
-    alt: 'NetMirror Top 10 rows',
+    alt: 'BingeIt Top 10 rows',
     objectPosition: '50% 36%',
   },
   {
     id: 'sub-search',
     title: 'SEARCH',
     src: '/screenshots/device-search.webp',
-    alt: 'NetMirror Search dialog',
+    alt: 'BingeIt Search dialog',
     objectPosition: '50% 10%',
   },
   {
     id: 'sub-downloads',
     title: 'DOWNLOADS',
     src: '/screenshots/device-downloads.webp',
-    alt: 'NetMirror Downloads manager',
+    alt: 'BingeIt Downloads manager',
     objectPosition: '50% 62%',
   },
 ];
@@ -99,7 +99,7 @@ export const CaptureShowcase: React.FC<CaptureShowcaseProps> = ({ onInspectCaptu
                 <span className="traffic-dot traffic-dot--yellow" />
                 <span className="traffic-dot traffic-dot--green" />
               </div>
-              <span className="window-meta">NETMIRROR</span>
+              <span className="window-meta">BINGEIT</span>
             </div>
             <div className="capture-frame-video">
               <img

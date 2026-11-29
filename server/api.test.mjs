@@ -96,7 +96,7 @@ test('unpaid and expired licenses cannot download, sandbox checkout grants 1-yea
     assert.equal(ver.status, 200);
     const verJson = await ver.json();
     assert.equal(verJson.licensed, true);
-    assert.match(verJson.license.licenseKey, /^NM-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/);
+    assert.match(verJson.license.licenseKey, /^BI-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/);
     const daysValid = (Date.parse(verJson.license.expiresAt) - Date.now()) / (86400 * 1000);
     assert.ok(daysValid > 364 && daysValid <= 365.1);
 
@@ -324,7 +324,7 @@ test('private GitHub release proxy issues signed download URLs and streams APK w
       res.end(JSON.stringify({
         tag_name: 'v3.5.0',
         assets: [{
-          name: 'NetMirror-android.apk',
+          name: 'BingeIt-android.apk',
           url: `http://127.0.0.1:${addr.port}/repos/Wroughtline/netmirror/releases/assets/99`,
         }],
       }));
@@ -336,11 +336,11 @@ test('private GitHub release proxy issues signed download URLs and streams APK w
         res.end();
         return;
       }
-      res.writeHead(302, { Location: `http://127.0.0.1:${addr.port}/cdn/NetMirror-android.apk` });
+      res.writeHead(302, { Location: `http://127.0.0.1:${addr.port}/cdn/BingeIt-android.apk` });
       res.end();
       return;
     }
-    if (req.url === '/cdn/NetMirror-android.apk') {
+    if (req.url === '/cdn/BingeIt-android.apk') {
       sawAssetRedirectTarget = true;
       if (String(req.headers.authorization || '').includes(fakePat)) leakedPatOnRedirect = true;
       res.writeHead(200, {
@@ -402,7 +402,7 @@ test('private GitHub release proxy issues signed download URLs and streams APK w
 
     const binRes = await fetch(`${srv.baseUrl}${apkItem.url}`);
     assert.equal(binRes.status, 200);
-    assert.equal(binRes.headers.get('content-disposition'), 'attachment; filename="NetMirror-android.apk"');
+    assert.equal(binRes.headers.get('content-disposition'), 'attachment; filename="BingeIt-android.apk"');
     const downloaded = Buffer.from(await binRes.arrayBuffer());
     assert.deepEqual(downloaded, apkBytes);
     assert.equal(sawPatOnRelease, true);

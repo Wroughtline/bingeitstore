@@ -110,7 +110,7 @@ export function createConfig(overrides = {}) {
     allowedOrigins,
     isVercelProd,
     isVercel: Boolean(env.VERCEL),
-    releasesBase: (env.GITHUB_RELEASES_BASE || 'https://github.com/Wroughtline/netmirror/releases/download/v3.6.0').replace(/\/$/, ''),
+    releasesBase: (env.GITHUB_RELEASES_BASE || 'https://github.com/Wroughtline/netmirror/releases/download/v3.7.0').replace(/\/$/, ''),
     githubToken: (env.GITHUB_TOKEN || '').trim(),
     githubRepo: (env.GITHUB_REPO || 'Wroughtline/netmirror').trim(),
     githubReleaseTag: (env.GITHUB_RELEASE_TAG || 'latest').trim(),
@@ -165,7 +165,7 @@ function signHmac(secret, payload) {
 
 export function generateLicenseKey() {
   const bytes = crypto.randomBytes(8).toString('hex').toUpperCase();
-  return `NM-${bytes.slice(0, 4)}-${bytes.slice(4, 8)}-${bytes.slice(8, 12)}-${bytes.slice(12, 16)}`;
+  return `BI-${bytes.slice(0, 4)}-${bytes.slice(4, 8)}-${bytes.slice(8, 12)}-${bytes.slice(12, 16)}`;
 }
 
 function hashPassword(password) {
@@ -508,35 +508,35 @@ export function createStoreHandler(configOverrides = {}) {
       platform: 'macOS',
       arch: 'Universal (Apple Silicon + Intel)',
       format: 'DMG Installer',
-      filename: 'NetMirror-macOS.dmg',
+      filename: 'BingeIt-macOS.dmg',
     },
     {
       id: 'macos-zip',
       platform: 'macOS',
       arch: 'Universal Archive',
       format: 'ZIP App Bundle',
-      filename: 'NetMirror-macOS.zip',
+      filename: 'BingeIt-macOS.zip',
     },
     {
       id: 'windows-x64',
       platform: 'Windows',
       arch: 'x86_64 (64-bit)',
       format: 'Portable EXE',
-      filename: 'NetMirror-windows-x64.exe',
+      filename: 'BingeIt-windows-x64.exe',
     },
     {
       id: 'windows-x86',
       platform: 'Windows',
       arch: 'x86 (32-bit)',
       format: 'Portable EXE',
-      filename: 'NetMirror-windows-x86.exe',
+      filename: 'BingeIt-windows-x86.exe',
     },
     {
       id: 'android-apk',
       platform: 'Android',
       arch: 'ARM64 / ARMv7 / x86 Universal',
       format: 'Signed APK',
-      filename: 'NetMirror-android.apk',
+      filename: 'BingeIt-android.apk',
     },
   ];
 
@@ -563,7 +563,7 @@ export function createStoreHandler(configOverrides = {}) {
     if (!user) return { errorStatus: 401, error: 'Sign in required to download builds.' };
     const lic = await getLicenseForUser(user);
     if (!isLicenseActive(lic)) {
-      return { errorStatus: 403, error: 'Active 1-year NetMirror license required before downloading builds.' };
+      return { errorStatus: 403, error: 'Active 1-year BingeIt license required before downloading builds.' };
     }
     return { uid: user.uid };
   }
@@ -572,7 +572,7 @@ export function createStoreHandler(configOverrides = {}) {
     const ghHeaders = {
       Authorization: `Bearer ${cfg.githubToken}`,
       Accept: 'application/vnd.github+json',
-      'User-Agent': 'NetMirror-Store',
+      'User-Agent': 'BingeIt-Store',
     };
     const relPath = cfg.githubReleaseTag === 'latest'
       ? 'latest'
@@ -596,7 +596,7 @@ export function createStoreHandler(configOverrides = {}) {
       headers: {
         Authorization: `Bearer ${cfg.githubToken}`,
         Accept: 'application/octet-stream',
-        'User-Agent': 'NetMirror-Store',
+        'User-Agent': 'BingeIt-Store',
       },
       redirect: 'manual',
     });
@@ -606,7 +606,7 @@ export function createStoreHandler(configOverrides = {}) {
         return sendJson(res, 502, { error: `GitHub redirect missing Location header (${assetRes.status}).` });
       }
       assetRes = await fetch(location, {
-        headers: { 'User-Agent': 'NetMirror-Store' },
+        headers: { 'User-Agent': 'BingeIt-Store' },
       });
     }
     if (!assetRes.ok || !assetRes.body) {
@@ -749,7 +749,7 @@ export function createStoreHandler(configOverrides = {}) {
         if (!user) return sendJson(res, 401, { error: 'Sign in to access downloads.' });
         const lic = await getLicenseForUser(user);
         if (!isLicenseActive(lic)) {
-          return sendJson(res, 403, { error: 'Active 1-year NetMirror license required before downloading builds.' });
+          return sendJson(res, 403, { error: 'Active 1-year BingeIt license required before downloading builds.' });
         }
         const dlToken = cfg.githubToken
           ? issueSandboxToken(cfg.tokenSecret, {
@@ -797,7 +797,7 @@ export function createStoreHandler(configOverrides = {}) {
           const rzpOrder = await razorpayRequest('POST', '/v1/orders', {
             amount: plan.priceInr * 100,
             currency: 'INR',
-            receipt: `nm_${user.uid.slice(0, 12)}_${Date.now()}`,
+            receipt: `bi_${user.uid.slice(0, 12)}_${Date.now()}`,
             notes: { uid: user.uid, planId: plan.id },
           });
           if (!rzpOrder.ok) {
@@ -820,7 +820,7 @@ export function createStoreHandler(configOverrides = {}) {
             success_url: `${origin}/?checkout=success&provider=stripe&session_id={CHECKOUT_SESSION_ID}&plan=${plan.id}`,
             cancel_url: `${origin}/?checkout=cancelled`,
             'line_items[0][price_data][currency]': 'usd',
-            'line_items[0][price_data][product_data][name]': `NetMirror — ${plan.name}`,
+            'line_items[0][price_data][product_data][name]': `BingeIt — ${plan.name}`,
             'line_items[0][price_data][unit_amount]': String(plan.priceUsd * 100),
             'line_items[0][quantity]': '1',
             customer_email: user.email || '',
@@ -1076,6 +1076,6 @@ if (isMain) {
   const cfg = createConfig();
   const server = http.createServer(createStoreHandler());
   server.listen(cfg.port, '127.0.0.1', () => {
-    console.log(`NetMirror Store API listening on http://127.0.0.1:${cfg.port} (sandboxMode=${cfg.sandboxMode})`);
+    console.log(`BingeIt Store API listening on http://127.0.0.1:${cfg.port} (sandboxMode=${cfg.sandboxMode})`);
   });
 }
