@@ -3,6 +3,8 @@ dist/
 .env
 .env.local
 .env.*.local
+*firebase-adminsdk*.json
+netprimeo-*.json
 .vercel
 server/.data/
 *.log

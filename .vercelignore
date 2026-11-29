@@ -4,6 +4,8 @@ dist/
 .vercel/
 .env
 .env.*
+*firebase-adminsdk*.json
+netprimeo-*.json
 server/.data/
 server/api.test.mjs
 *.log
