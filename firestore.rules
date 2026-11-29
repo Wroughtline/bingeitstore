@@ -1,0 +1,20 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Only the signed-in owner can read their own license entitlement.
+    // Client writes are strictly denied; only verified payment webhooks / backend Admin API activate licenses.
+    match /licenses/{userId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if false;
+    }
+
+    match /users/{userId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow create, update: if request.auth != null
+        && request.auth.uid == userId
+        && !request.resource.data.keys().hasAny(['licensed', 'plan', 'licenseKey', 'status']);
+      allow delete: if false;
+    }
+  }
+}

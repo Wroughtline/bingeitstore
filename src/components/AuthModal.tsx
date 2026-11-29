@@ -1,0 +1,249 @@
+import React, { useEffect, useState } from 'react';
+import {
+  createAccount,
+  isFirebaseConfigured,
+  resetPassword,
+  signInAccount,
+  signInWithGoogle,
+} from '../lib/firebase';
+import { CloseIcon } from './Icons';
+
+interface AuthModalProps {
+  open: boolean;
+  initialMode?: 'signin' | 'signup';
+  onClose: () => void;
+  onSuccess: () => void;
+}
+
+export const AuthModal: React.FC<AuthModalProps> = ({
+  open,
+  initialMode = 'signin',
+  onClose,
+  onSuccess,
+}) => {
+  const [mode, setMode] = useState<'signin' | 'signup'>(initialMode);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    setMode(initialMode);
+    setError('');
+    setNotice('');
+  }, [initialMode, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    if (!email.trim() || password.length < 6) {
+      setError('Enter a valid email and at least 6 characters for password.');
+      return;
+    }
+    setBusy(true);
+    try {
+      if (mode === 'signup') {
+        await createAccount(email, password);
+      } else {
+        await signInAccount(email, password);
+      }
+      onSuccess();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Authentication failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleGoogle() {
+    setError('');
+    setBusy(true);
+    try {
+      await signInWithGoogle();
+      onSuccess();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Google Sign-In failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleReset() {
+    if (!email.trim()) {
+      setError('Enter your account email above to receive a reset link.');
+      return;
+    }
+    setError('');
+    setBusy(true);
+    try {
+      await resetPassword(email);
+      setNotice('Password reset link sent to your email.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not send reset email.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="auth-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="modal-panel">
+        <div className="modal-head">
+          <h2 id="auth-modal-title" className="modal-title">
+            {mode === 'signin' ? 'Sign in to NetMirror' : 'Create NetMirror account'}
+          </h2>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Close sign in dialog"
+            onClick={onClose}
+          >
+            <CloseIcon />
+          </button>
+        </div>
+
+        {!isFirebaseConfigured && (
+          <div className="alert alert-info">
+            Local store mode active. Add Firebase keys in <code>.env</code> for cloud Firebase Auth.
+          </div>
+        )}
+
+        <div className="tabs-row" role="tablist" aria-label="Account mode">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'signin'}
+            className={`tab-btn ${mode === 'signin' ? 'tab-btn-active' : ''}`}
+            onClick={() => {
+              setMode('signin');
+              setError('');
+            }}
+          >
+            Sign In
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'signup'}
+            className={`tab-btn ${mode === 'signup' ? 'tab-btn-active' : ''}`}
+            onClick={() => {
+              setMode('signup');
+              setError('');
+            }}
+          >
+            Create Account
+          </button>
+        </div>
+
+        {error && (
+          <div className="alert alert-error" role="alert">
+            {error}
+          </div>
+        )}
+        {notice && (
+          <div className="alert alert-info" role="status">
+            {notice}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} noValidate>
+          <div className="field">
+            <label htmlFor="nm-auth-email">Email</label>
+            <input
+              id="nm-auth-email"
+              className="input"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              required
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="nm-auth-password">Password</label>
+            <input
+              id="nm-auth-password"
+              className="input"
+              type="password"
+              autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Minimum 6 characters"
+              required
+            />
+          </div>
+
+          <button
+            type="submit"
+            className="btn btn-primary btn-lg"
+            style={{ width: '100%', marginTop: 4 }}
+            disabled={busy}
+          >
+            {busy
+              ? 'Working…'
+              : mode === 'signin'
+                ? 'Sign In'
+                : 'Create Account'}
+          </button>
+        </form>
+
+        {isFirebaseConfigured && (
+          <>
+            <button
+              type="button"
+              className="btn btn-secondary btn-lg"
+              style={{ width: '100%', marginTop: 10 }}
+              onClick={handleGoogle}
+              disabled={busy}
+            >
+              Continue with Google
+            </button>
+            {mode === 'signin' && (
+              <div style={{ marginTop: 12, textAlign: 'right' }}>
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--muted)',
+                    fontSize: 13,
+                    cursor: 'pointer',
+                    fontFamily: 'inherit',
+                  }}
+                >
+                  Forgot password?
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
