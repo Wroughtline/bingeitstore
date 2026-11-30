@@ -404,10 +404,6 @@ export function App() {
           <PassGeneratorPage
             session={session}
             onBackHome={() => navigateTo('/')}
-            onRequestAuth={() => {
-              setAuthInitialMode('signin');
-              setAuthModalOpen(true);
-            }}
             onSelfPassGranted={() => syncPortalState(session)}
           />
         ) : (

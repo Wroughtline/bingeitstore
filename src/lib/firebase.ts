@@ -6,6 +6,10 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+  isSignInWithEmailLink,
+  signInWithEmailLink,
   GoogleAuthProvider,
   sendPasswordResetEmail,
   signOut,
@@ -16,7 +20,7 @@ export interface AuthSession {
   uid: string;
   email: string;
   mode: 'firebase' | 'sandbox';
-  getToken: () => Promise<string>;
+  getToken: (forceRefresh?: boolean) => Promise<string>;
 }
 
 const SANDBOX_STORAGE_KEY = 'nm_store_sandbox_session_v1';
@@ -42,6 +46,7 @@ export let fbAnalytics: Analytics | null = null;
 if (isFirebaseConfigured) {
   fbApp = initializeApp(firebaseConfig);
   fbAuth = getAuth(fbApp);
+  getRedirectResult(fbAuth).catch(() => {});
   if (firebaseConfig.measurementId && typeof window !== 'undefined') {
     isAnalyticsSupported()
       .then((supported) => {
@@ -92,7 +97,7 @@ export function subscribeAuth(cb: (session: AuthSession | null) => void): () => 
         uid: user.uid,
         email: user.email || '',
         mode: 'firebase',
-        getToken: () => user.getIdToken(),
+        getToken: (forceRefresh = false) => user.getIdToken(forceRefresh),
       });
     });
   }
@@ -104,10 +109,40 @@ export function subscribeAuth(cb: (session: AuthSession | null) => void): () => 
   };
 }
 
+function formatFirebaseAuthError(err: unknown): string {
+  const code = (err as { code?: string })?.code || '';
+  switch (code) {
+    case 'auth/unauthorized-domain':
+      return 'This domain is not authorized in Firebase Authentication > Settings > Authorized domains.';
+    case 'auth/operation-not-allowed':
+      return 'This sign-in provider is not enabled in Firebase Authentication > Sign-in method.';
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return 'Sign-in popup was closed before completing.';
+    case 'auth/account-exists-with-different-credential':
+      return 'An account already exists with this email using password sign-in.';
+    case 'auth/wrong-password':
+    case 'auth/invalid-credential':
+    case 'auth/user-not-found':
+      return 'Invalid email or password.';
+    case 'auth/email-already-in-use':
+      return 'An account already exists for this email. Try Sign In instead.';
+    case 'auth/invalid-action-code':
+    case 'auth/expired-action-code':
+      return 'This verification link is invalid or has already expired. Request a new 2FA email.';
+    default:
+      return err instanceof Error ? err.message : 'Authentication failed.';
+  }
+}
+
 export async function signInAccount(email: string, password: string): Promise<void> {
   if (isFirebaseConfigured && fbAuth) {
-    await signInWithEmailAndPassword(fbAuth, email.trim(), password);
-    return;
+    try {
+      await signInWithEmailAndPassword(fbAuth, email.trim(), password);
+      return;
+    } catch (err) {
+      throw new Error(formatFirebaseAuthError(err));
+    }
   }
   const res = await fetch('/api/auth/login', {
     method: 'POST',
@@ -123,8 +158,12 @@ export async function signInAccount(email: string, password: string): Promise<vo
 
 export async function createAccount(email: string, password: string): Promise<void> {
   if (isFirebaseConfigured && fbAuth) {
-    await createUserWithEmailAndPassword(fbAuth, email.trim(), password);
-    return;
+    try {
+      await createUserWithEmailAndPassword(fbAuth, email.trim(), password);
+      return;
+    } catch (err) {
+      throw new Error(formatFirebaseAuthError(err));
+    }
   }
   const res = await fetch('/api/auth/register', {
     method: 'POST',
@@ -143,7 +182,41 @@ export async function signInWithGoogle(): Promise<void> {
     throw new Error('Configure VITE_FIREBASE_* keys to enable Google Sign-In.');
   }
   const provider = new GoogleAuthProvider();
-  await signInWithPopup(fbAuth, provider);
+  provider.setCustomParameters({ prompt: 'select_account' });
+  try {
+    await signInWithPopup(fbAuth, provider);
+  } catch (err) {
+    const code = (err as { code?: string })?.code;
+    if (code === 'auth/popup-blocked') {
+      await signInWithRedirect(fbAuth, provider);
+      return;
+    }
+    throw new Error(formatFirebaseAuthError(err));
+  }
+}
+
+export function isAdminApprovalEmailLink(href: string): boolean {
+  if (!isFirebaseConfigured || !fbAuth) return false;
+  return isSignInWithEmailLink(fbAuth, href);
+}
+
+export async function completeAdminEmailLinkSignIn(email: string, href: string): Promise<string> {
+  if (!isFirebaseConfigured || !fbAuth) {
+    throw new Error('Firebase Auth is required for email verification.');
+  }
+  try {
+    const cred = await signInWithEmailLink(fbAuth, email.trim(), href);
+    return await cred.user.getIdToken(true);
+  } catch (err) {
+    throw new Error(formatFirebaseAuthError(err));
+  }
+}
+
+export async function getCurrentFirebaseToken(forceRefresh = true): Promise<string> {
+  if (!isFirebaseConfigured || !fbAuth?.currentUser) {
+    throw new Error('No active Firebase sign-in session found.');
+  }
+  return await fbAuth.currentUser.getIdToken(forceRefresh);
 }
 
 export async function resetPassword(email: string): Promise<void> {

@@ -142,6 +142,9 @@ export function createConfig(overrides = {}) {
     stripeWebhookSecret: (env.STRIPE_WEBHOOK_SECRET || '').trim(),
     sandboxMode,
     adminPassSecret: (env.ADMIN_PASS_SECRET || '').trim(),
+    adminApproverEmail: String(env.ADMIN_APPROVER_EMAIL || 'mohanrajauria@gmail.com').trim().toLowerCase(),
+    adminSessionTtlSec: Math.min(3600, Math.max(300, Number(env.ADMIN_SESSION_TTL_SEC || 1800))),
+    sendAdminEmailHook: typeof overrides.sendAdminEmail === 'function' ? overrides.sendAdminEmail : null,
     adminEmails: new Set(
       String(env.ADMIN_EMAILS || env.VITE_SUPPORT_EMAIL || 'mohanrajauria@gmail.com')
         .split(',')
@@ -164,12 +167,26 @@ function loadStore(storeFile) {
         processedOrders: parsed.processedOrders || {},
         passCodes: parsed.passCodes || {},
         pendingGrants: parsed.pendingGrants || {},
+        adminChallenges: parsed.adminChallenges || {},
+        adminSessions: parsed.adminSessions || {},
+        adminSecurity: parsed.adminSecurity || {},
+        adminAuditLogs: parsed.adminAuditLogs || [],
       };
     }
   } catch {
     // ignore corrupt cache and recover empty store
   }
-  return { users: {}, licenses: {}, processedOrders: {}, passCodes: {}, pendingGrants: {} };
+  return {
+    users: {},
+    licenses: {},
+    processedOrders: {},
+    passCodes: {},
+    pendingGrants: {},
+    adminChallenges: {},
+    adminSessions: {},
+    adminSecurity: {},
+    adminAuditLogs: [],
+  };
 }
 
 function saveStore(storeFile, data) {
@@ -228,6 +245,88 @@ function verifySandboxToken(secret, token) {
   }
 }
 
+function issueAdminSessionToken(secret, payloadObj) {
+  const body = Buffer.from(JSON.stringify(payloadObj)).toString('base64url');
+  const sig = crypto.createHmac('sha256', secret).update(`adm:${body}`).digest('base64url');
+  return `adm.${body}.${sig}`;
+}
+
+function verifyAdminSessionToken(secret, token) {
+  if (!token || !token.startsWith('adm.')) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [, body, sig] = parts;
+  const expected = crypto.createHmac('sha256', secret).update(`adm:${body}`).digest('base64url');
+  if (!timingSafeHexEqual(sig, expected)) return null;
+  try {
+    const decoded = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+    if (!decoded?.jti || !decoded?.exp || Date.now() > Number(decoded.exp)) return null;
+    return decoded;
+  } catch {
+    return null;
+  }
+}
+
+function parseCookies(req) {
+  const raw = String(req.headers.cookie || '');
+  const out = {};
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    if (k) out[k] = decodeURIComponent(v);
+  }
+  return out;
+}
+
+function maskEmail(email) {
+  const [local, domain] = String(email || '').split('@');
+  if (!local || !domain) return 'owner@email';
+  return `${local.slice(0, 2)}***@${domain}`;
+}
+
+function maskIp(ip) {
+  const clean = String(ip || '').split(',')[0].trim();
+  if (!clean) return 'unknown';
+  if (clean.includes('.')) {
+    const parts = clean.split('.');
+    return parts.length === 4 ? `${parts[0]}.${parts[1]}.*.*` : clean;
+  }
+  if (clean.includes(':')) {
+    const parts = clean.split(':');
+    return `${parts.slice(0, 3).join(':')}:*`;
+  }
+  return clean;
+}
+
+function summarizeUa(uaRaw) {
+  const ua = String(uaRaw || '');
+  if (!ua) return 'Browser';
+  const browser = /Edg\//.test(ua) ? 'Edge'
+    : /Chrome\//.test(ua) ? 'Chrome'
+    : /Firefox\//.test(ua) ? 'Firefox'
+    : /Safari\//.test(ua) ? 'Safari'
+    : 'Client';
+  const osName = /Mac OS X|Macintosh/.test(ua) ? 'macOS'
+    : /Android/.test(ua) ? 'Android'
+    : /iPhone|iPad/.test(ua) ? 'iOS'
+    : /Windows/.test(ua) ? 'Windows'
+    : /Linux/.test(ua) ? 'Linux'
+    : 'Device';
+  return `${browser} on ${osName}`;
+}
+
+function decodeJwtPayloadUnsafe(jwt) {
+  const parts = String(jwt || '').split('.');
+  if (parts.length !== 3) return null;
+  try {
+    return JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+
 async function verifyFirebaseIdToken(cfg, idToken) {
   if (!cfg.firebaseApiKey || !idToken || idToken.length > 8192) return null;
   const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(cfg.firebaseApiKey)}`, {
@@ -240,11 +339,14 @@ async function verifyFirebaseIdToken(cfg, idToken) {
   const data = await res.json();
   const user = data?.users?.[0];
   if (!user?.localId || user.disabled === true || !VALID_UID_RE.test(user.localId)) return null;
+  const jwtClaims = decodeJwtPayloadUnsafe(idToken);
+  const authTimeSec = Number(jwtClaims?.auth_time || 0) || Math.floor(Number(user.lastLoginAt || 0) / 1000);
   return {
     uid: user.localId,
     email: user.email || '',
     emailVerified: Boolean(user.emailVerified),
     displayName: user.displayName || '',
+    authTimeSec,
   };
 }
 
@@ -520,30 +622,157 @@ export function createStoreHandler(configOverrides = {}) {
     if (token.startsWith('sbx.') && cfg.sandboxMode) {
       const payload = verifySandboxToken(cfg.tokenSecret, token);
       if (!payload?.uid) return null;
-      return { uid: payload.uid, email: payload.email || '', mode: 'sandbox', token };
+      return {
+        uid: payload.uid,
+        email: payload.email || '',
+        emailVerified: payload.emailVerified !== false,
+        authTimeSec: Number(payload.authTimeSec || 0),
+        mode: 'sandbox',
+        token,
+      };
     }
     const fbUser = await verifyFirebaseIdToken(cfg, token);
     if (!fbUser) return null;
     return { ...fbUser, mode: 'firebase', token };
   }
 
-  async function authorizeAdminRequest(req) {
-    const providedSecret = String(req.headers['x-admin-secret'] || '').trim();
-    if (cfg.adminPassSecret.length >= 8 && providedSecret) {
-      if (timingSafeHexEqual(sha256Hex(providedSecret), sha256Hex(cfg.adminPassSecret))) {
-        return { ok: true, method: 'secret', user: null };
+  function clientIp(req) {
+    return String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim();
+  }
+
+  function isHttpsRequest(req) {
+    const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+    return Boolean(cfg.isVercel || proto === 'https' || req.socket?.encrypted);
+  }
+
+  function formatAdminCookie(token, maxAgeSec, req) {
+    const secureAttr = isHttpsRequest(req) ? '; Secure' : '';
+    return `bi_admin_sess=${encodeURIComponent(token)}; Path=/api/admin; HttpOnly; SameSite=Strict; Max-Age=${maxAgeSec}${secureAttr}`;
+  }
+
+  async function recordAuditLog({ event, actor = '', target = '', ipMasked = '' }) {
+    const entry = {
+      id: `aud_${crypto.randomBytes(8).toString('hex')}`,
+      event: String(event || ''),
+      actor: String(actor || ''),
+      target: String(target || ''),
+      ipMasked: String(ipMasked || ''),
+      at: new Date().toISOString(),
+    };
+    const useFirestore = Boolean(cfg.serviceAccount && cfg.firebaseProjectId);
+    if (useFirestore) {
+      await writeFirestoreDoc(cfg, 'adminAuditLogs', entry.id, entry).catch(() => {});
+    } else {
+      const store = loadStore(cfg.storeFile);
+      store.adminAuditLogs = [entry, ...(store.adminAuditLogs || [])].slice(0, 100);
+      saveStore(cfg.storeFile, store);
+    }
+  }
+
+  async function readSecurityDoc(key) {
+    const useFirestore = Boolean(cfg.serviceAccount && cfg.firebaseProjectId);
+    if (useFirestore) {
+      return await readFirestoreAdminDoc(cfg, 'adminSecurity', key);
+    }
+    return loadStore(cfg.storeFile).adminSecurity[key] || null;
+  }
+
+  async function writeSecurityDoc(key, data) {
+    const useFirestore = Boolean(cfg.serviceAccount && cfg.firebaseProjectId);
+    if (useFirestore) {
+      await writeFirestoreDoc(cfg, 'adminSecurity', key, data);
+      return;
+    }
+    const store = loadStore(cfg.storeFile);
+    store.adminSecurity[key] = data;
+    saveStore(cfg.storeFile, store);
+  }
+
+  async function checkPasscodeRateLimit(ip) {
+    const now = Date.now();
+    const keys = [`ip_${sha256Hex(ip).slice(0, 16)}`, 'global_pass'];
+    for (const key of keys) {
+      const rec = await readSecurityDoc(key);
+      if (rec && Number(rec.blockedUntilMs || 0) > now) {
+        const waitMin = Math.max(1, Math.ceil((Number(rec.blockedUntilMs) - now) / 60000));
+        return { blocked: true, waitMin };
       }
-      return { ok: false, method: null, user: null, invalidSecret: true };
     }
-    const user = await authenticateRequest(req);
-    if (
-      user &&
-      (user.emailVerified || (cfg.sandboxMode && user.mode === 'sandbox')) &&
-      cfg.adminEmails.has(String(user.email || '').toLowerCase())
-    ) {
-      return { ok: true, method: 'verified_email', user };
+    return { blocked: false, waitMin: 0 };
+  }
+
+  async function recordPasscodeFailure(ip) {
+    const now = Date.now();
+    const windowMs = 15 * 60 * 1000;
+    const lockMs = 15 * 60 * 1000;
+    const specs = [
+      { key: `ip_${sha256Hex(ip).slice(0, 16)}`, maxFails: 5 },
+      { key: 'global_pass', maxFails: 12 },
+    ];
+    for (const spec of specs) {
+      const prev = await readSecurityDoc(spec.key);
+      const inWindow = prev && (now - Number(prev.windowStartMs || 0) < windowMs);
+      const nextFails = inWindow ? Number(prev.fails || 0) + 1 : 1;
+      const windowStartMs = inWindow ? Number(prev.windowStartMs) : now;
+      const blockedUntilMs = nextFails >= spec.maxFails ? now + lockMs : 0;
+      await writeSecurityDoc(spec.key, { fails: nextFails, windowStartMs, blockedUntilMs });
     }
-    return { ok: false, method: null, user, invalidSecret: false };
+  }
+
+  async function clearPasscodeFailures(ip) {
+    await writeSecurityDoc(`ip_${sha256Hex(ip).slice(0, 16)}`, { fails: 0, windowStartMs: 0, blockedUntilMs: 0 });
+    await writeSecurityDoc('global_pass', { fails: 0, windowStartMs: 0, blockedUntilMs: 0 });
+  }
+
+  async function sendAdminApprovalEmail({ email, continueUrl, challengeId }) {
+    if (cfg.sendAdminEmailHook) {
+      await cfg.sendAdminEmailHook({ email, continueUrl, challengeId });
+      return;
+    }
+    if (!cfg.firebaseApiKey) {
+      throw new HttpError(503, 'Firebase API key required to send admin 2FA verification email.');
+    }
+    const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${encodeURIComponent(cfg.firebaseApiKey)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        requestType: 'EMAIL_SIGNIN',
+        email,
+        continueUrl,
+        canHandleCodeInApp: true,
+      }),
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new HttpError(502, errData?.error?.message || `Could not send 2FA verification email (${res.status}).`);
+    }
+  }
+
+  async function authorizeAdminSession(req) {
+    const cookies = parseCookies(req);
+    const token = cookies.bi_admin_sess || String(req.headers['x-admin-session'] || '').trim();
+    if (!token) return { ok: false, method: null, email: '', jti: '', expiresAtMs: 0 };
+    const decoded = verifyAdminSessionToken(cfg.tokenSecret, token);
+    if (!decoded?.jti) return { ok: false, method: null, email: '', jti: '', expiresAtMs: 0 };
+    const reqUaHash = sha256Hex(req.headers['user-agent'] || '');
+    if (decoded.uaHash && decoded.uaHash !== reqUaHash) {
+      return { ok: false, method: null, email: '', jti: '', expiresAtMs: 0 };
+    }
+    const useFirestore = Boolean(cfg.serviceAccount && cfg.firebaseProjectId);
+    const rec = useFirestore
+      ? await readFirestoreAdminDoc(cfg, 'adminSessions', decoded.jti)
+      : loadStore(cfg.storeFile).adminSessions[decoded.jti];
+    if (!rec || rec.active !== true || Number(rec.expiresAtMs || 0) <= Date.now()) {
+      return { ok: false, method: null, email: '', jti: '', expiresAtMs: 0 };
+    }
+    return {
+      ok: true,
+      method: '2fa_email',
+      email: rec.email || decoded.email || cfg.adminApproverEmail,
+      jti: decoded.jti,
+      expiresAtMs: Number(rec.expiresAtMs),
+    };
   }
 
   async function getLicenseForUser(user) {
@@ -984,9 +1213,10 @@ export function createStoreHandler(configOverrides = {}) {
 
     if (originAllowed) {
       res.setHeader('Access-Control-Allow-Origin', reqOrigin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Vary', 'Origin');
     }
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Admin-Secret');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Admin-Secret, X-Admin-Session');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
 
     if (req.method === 'OPTIONS') {
@@ -1044,6 +1274,7 @@ export function createStoreHandler(configOverrides = {}) {
         const idToken = issueSandboxToken(cfg.tokenSecret, {
           uid,
           email,
+          authTimeSec: Math.floor(Date.now() / 1000),
           exp: Date.now() + 7 * 24 * 3600 * 1000,
         });
         return sendJson(res, 201, { uid, email, idToken, mode: 'sandbox' });
@@ -1068,6 +1299,7 @@ export function createStoreHandler(configOverrides = {}) {
         const idToken = issueSandboxToken(cfg.tokenSecret, {
           uid: user.uid,
           email: user.email,
+          authTimeSec: Math.floor(Date.now() / 1000),
           exp: Date.now() + 7 * 24 * 3600 * 1000,
         });
         const license = store.licenses[user.uid] || null;
@@ -1152,22 +1384,296 @@ export function createStoreHandler(configOverrides = {}) {
       }
 
       if (pathname === '/api/admin/session' && req.method === 'GET') {
-        const authz = await authorizeAdminRequest(req);
+        const authz = await authorizeAdminSession(req);
         return sendJson(res, 200, {
           authorized: authz.ok,
           method: authz.method,
-          adminConfigured: Boolean(cfg.adminPassSecret.length >= 8 || cfg.adminEmails.size > 0),
+          twoFactorRequired: true,
+          approverMasked: maskEmail(cfg.adminApproverEmail),
+          adminConfigured: Boolean(cfg.adminPassSecret.length >= 8 && cfg.adminApproverEmail),
           secretConfigured: cfg.adminPassSecret.length >= 8,
           firestoreAdminConfigured: Boolean(cfg.serviceAccount && cfg.firebaseProjectId),
           projectId: cfg.firebaseProjectId || (cfg.sandboxMode ? 'local-sandbox' : ''),
-          email: authz.user?.email || '',
+          email: authz.ok ? authz.email : '',
+          expiresAtMs: authz.expiresAtMs || 0,
         });
       }
 
+      if (pathname === '/api/admin/challenge/start' && req.method === 'POST') {
+        const useFirestore = Boolean(cfg.serviceAccount && cfg.firebaseProjectId);
+        if (!useFirestore && !cfg.sandboxMode) {
+          return sendJson(res, 503, { error: 'FIREBASE_SERVICE_ACCOUNT_JSON is required for admin 2FA.' });
+        }
+        if (cfg.adminPassSecret.length < 8) {
+          return sendJson(res, 503, { error: 'ADMIN_PASS_SECRET is not configured on server.' });
+        }
+        const ip = clientIp(req);
+        const rate = await checkPasscodeRateLimit(ip);
+        if (rate.blocked) {
+          return sendJson(res, 429, { error: `Too many failed passcode attempts. Try again in ${rate.waitMin} minute(s).` });
+        }
+        const body = parseJsonSafe(await readRawBody(req)) || {};
+        const provided = String(body.secret || req.headers['x-admin-secret'] || '').trim();
+        if (!provided || !timingSafeHexEqual(sha256Hex(provided), sha256Hex(cfg.adminPassSecret))) {
+          await recordPasscodeFailure(ip);
+          await recordAuditLog({ event: 'passcode_failed', actor: 'unknown', ipMasked: maskIp(ip) });
+          return sendJson(res, 403, { error: 'Invalid owner passcode.' });
+        }
+        await clearPasscodeFailures(ip);
+
+        const challengeId = `chg_${crypto.randomBytes(12).toString('hex')}`;
+        const approvalNonce = crypto.randomBytes(24).toString('hex');
+        const pollToken = crypto.randomBytes(24).toString('hex');
+        const nowMs = Date.now();
+        const expiresAtMs = nowMs + 10 * 60 * 1000;
+        const ua = String(req.headers['user-agent'] || '');
+        const uaHash = sha256Hex(ua);
+        const requesterIpMasked = maskIp(ip);
+        const requesterUaSummary = summarizeUa(ua);
+        const continueOrigin = (originAllowed && reqOrigin) ? reqOrigin : (requestOrigin(req) || cfg.appOrigin);
+        const continueUrl = `${continueOrigin}/pass-gen?approve=${encodeURIComponent(challengeId)}&nonce=${encodeURIComponent(approvalNonce)}`;
+
+        await sendAdminApprovalEmail({
+          email: cfg.adminApproverEmail,
+          continueUrl,
+          challengeId,
+        });
+
+        const challengeDoc = {
+          id: challengeId,
+          status: 'pending',
+          approvalNonceHash: sha256Hex(approvalNonce),
+          pollTokenHash: sha256Hex(pollToken),
+          approverEmail: cfg.adminApproverEmail,
+          requesterUaHash: uaHash,
+          requesterUaSummary,
+          requesterIpMasked,
+          createdAtMs: nowMs,
+          createdAtSec: Math.floor(nowMs / 1000),
+          expiresAtMs,
+          approvedAtMs: 0,
+          approvedByEmail: '',
+        };
+        if (useFirestore) {
+          await writeFirestoreDoc(cfg, 'adminChallenges', challengeId, challengeDoc);
+        } else {
+          const store = loadStore(cfg.storeFile);
+          store.adminChallenges[challengeId] = challengeDoc;
+          saveStore(cfg.storeFile, store);
+        }
+        await recordAuditLog({
+          event: 'challenge_started',
+          actor: 'passcode',
+          target: challengeId,
+          ipMasked: requesterIpMasked,
+        });
+        return sendJson(res, 201, {
+          challengeId,
+          pollToken,
+          expiresAtMs,
+          approverMasked: maskEmail(cfg.adminApproverEmail),
+        });
+      }
+
+      if (pathname === '/api/admin/challenge/inspect' && req.method === 'GET') {
+        const challengeId = String(url.searchParams.get('id') || '').trim();
+        const nonce = String(url.searchParams.get('nonce') || '').trim();
+        if (!/^chg_[a-f0-9]{16,40}$/.test(challengeId) || !nonce) {
+          return sendJson(res, 400, { error: 'Invalid verification link parameters.' });
+        }
+        const useFirestore = Boolean(cfg.serviceAccount && cfg.firebaseProjectId);
+        const rec = useFirestore
+          ? await readFirestoreAdminDoc(cfg, 'adminChallenges', challengeId)
+          : loadStore(cfg.storeFile).adminChallenges[challengeId];
+        if (!rec || !rec.approvalNonceHash || !timingSafeHexEqual(sha256Hex(nonce), rec.approvalNonceHash)) {
+          return sendJson(res, 403, { error: 'This approval link is invalid, expired, or already used.' });
+        }
+        if (Date.now() > Number(rec.expiresAtMs || 0)) {
+          return sendJson(res, 410, { error: 'This 2FA verification link has expired. Request a new one from the console.' });
+        }
+        return sendJson(res, 200, {
+          challengeId,
+          status: rec.status,
+          expiresAtMs: Number(rec.expiresAtMs),
+          createdAtMs: Number(rec.createdAtMs),
+          requesterUaSummary: rec.requesterUaSummary || 'Browser',
+          requesterIpMasked: rec.requesterIpMasked || 'unknown',
+          approverEmail: rec.approverEmail || cfg.adminApproverEmail,
+        });
+      }
+
+      if (pathname === '/api/admin/challenge/approve' && req.method === 'POST') {
+        const user = await authenticateRequest(req);
+        if (!user) return sendJson(res, 401, { error: 'Sign in verification via your email link is required.' });
+        const userEmail = String(user.email || '').trim().toLowerCase();
+        if (userEmail !== cfg.adminApproverEmail) {
+          return sendJson(res, 403, { error: `Only ${maskEmail(cfg.adminApproverEmail)} can approve admin access.` });
+        }
+        if (!user.emailVerified && !(cfg.sandboxMode && user.mode === 'sandbox')) {
+          return sendJson(res, 403, { error: 'Verified owner email session is required.' });
+        }
+        const body = parseJsonSafe(await readRawBody(req)) || {};
+        const challengeId = String(body.challengeId || '').trim();
+        const approvalNonce = String(body.approvalNonce || '').trim();
+        if (!/^chg_[a-f0-9]{16,40}$/.test(challengeId) || !approvalNonce) {
+          return sendJson(res, 400, { error: 'Missing challenge identifier or verification nonce.' });
+        }
+        const useFirestore = Boolean(cfg.serviceAccount && cfg.firebaseProjectId);
+        const result = await withActivationLock(`approve:${challengeId}`, async () => {
+          const rec = useFirestore
+            ? await readFirestoreAdminDoc(cfg, 'adminChallenges', challengeId)
+            : loadStore(cfg.storeFile).adminChallenges[challengeId];
+          if (!rec) throw new HttpError(404, '2FA challenge not found.');
+          if (rec.status !== 'pending') throw new HttpError(409, 'This 2FA request has already been used.');
+          if (Date.now() > Number(rec.expiresAtMs || 0)) throw new HttpError(410, '2FA challenge expired.');
+          if (!rec.approvalNonceHash || !timingSafeHexEqual(sha256Hex(approvalNonce), rec.approvalNonceHash)) {
+            throw new HttpError(403, 'Invalid approval verification token.');
+          }
+          if (Number(user.authTimeSec || 0) < Number(rec.createdAtSec || 0) - 15) {
+            throw new HttpError(403, 'Fresh email verification sign-in is required for this 2FA request.');
+          }
+          const updated = {
+            ...rec,
+            status: 'approved',
+            approvalNonceHash: '',
+            approvedAtMs: Date.now(),
+            approvedByEmail: userEmail,
+          };
+          if (useFirestore) {
+            await writeFirestoreDoc(cfg, 'adminChallenges', challengeId, updated);
+          } else {
+            const store = loadStore(cfg.storeFile);
+            store.adminChallenges[challengeId] = updated;
+            saveStore(cfg.storeFile, store);
+          }
+          return updated;
+        });
+        await recordAuditLog({
+          event: 'challenge_approved',
+          actor: userEmail,
+          target: challengeId,
+          ipMasked: maskIp(clientIp(req)),
+        });
+        return sendJson(res, 200, { approved: true, challengeId: result.id });
+      }
+
+      if (pathname === '/api/admin/challenge/claim' && req.method === 'POST') {
+        const body = parseJsonSafe(await readRawBody(req)) || {};
+        const challengeId = String(body.challengeId || '').trim();
+        const pollToken = String(body.pollToken || '').trim();
+        if (!/^chg_[a-f0-9]{16,40}$/.test(challengeId) || !pollToken) {
+          return sendJson(res, 400, { error: 'Invalid challenge poll parameters.' });
+        }
+        const useFirestore = Boolean(cfg.serviceAccount && cfg.firebaseProjectId);
+        const reqUaHash = sha256Hex(req.headers['user-agent'] || '');
+
+        const outcome = await withActivationLock(`claim:${challengeId}`, async () => {
+          const rec = useFirestore
+            ? await readFirestoreAdminDoc(cfg, 'adminChallenges', challengeId)
+            : loadStore(cfg.storeFile).adminChallenges[challengeId];
+          if (!rec) throw new HttpError(404, 'Challenge not found.');
+          if (!rec.pollTokenHash || !timingSafeHexEqual(sha256Hex(pollToken), rec.pollTokenHash)) {
+            throw new HttpError(403, 'Challenge claim token mismatch.');
+          }
+          if (rec.requesterUaHash && rec.requesterUaHash !== reqUaHash) {
+            throw new HttpError(403, 'Admin 2FA claim must happen from the browser that started the request.');
+          }
+          if (Date.now() > Number(rec.expiresAtMs || 0)) {
+            throw new HttpError(410, '2FA challenge expired.');
+          }
+          if (rec.status === 'pending') {
+            return { status: 'pending', expiresAtMs: Number(rec.expiresAtMs) };
+          }
+          if (rec.status !== 'approved') {
+            throw new HttpError(409, '2FA challenge already claimed.');
+          }
+
+          const jti = `adms_${crypto.randomBytes(12).toString('hex')}`;
+          const nowMs = Date.now();
+          const sessionExpiresAtMs = nowMs + cfg.adminSessionTtlSec * 1000;
+          const adminToken = issueAdminSessionToken(cfg.tokenSecret, {
+            jti,
+            email: rec.approvedByEmail || cfg.adminApproverEmail,
+            uaHash: reqUaHash,
+            exp: sessionExpiresAtMs,
+          });
+          const sessionDoc = {
+            jti,
+            active: true,
+            email: rec.approvedByEmail || cfg.adminApproverEmail,
+            uaHash: reqUaHash,
+            ipMasked: maskIp(clientIp(req)),
+            createdAtMs: nowMs,
+            expiresAtMs: sessionExpiresAtMs,
+          };
+          const claimedDoc = {
+            ...rec,
+            status: 'claimed',
+            pollTokenHash: '',
+            approvalNonceHash: '',
+          };
+          if (useFirestore) {
+            await writeFirestoreDoc(cfg, 'adminSessions', jti, sessionDoc);
+            await writeFirestoreDoc(cfg, 'adminChallenges', challengeId, claimedDoc);
+          } else {
+            const store = loadStore(cfg.storeFile);
+            store.adminSessions[jti] = sessionDoc;
+            store.adminChallenges[challengeId] = claimedDoc;
+            saveStore(cfg.storeFile, store);
+          }
+          return {
+            status: 'claimed',
+            authorized: true,
+            expiresAtMs: sessionExpiresAtMs,
+            adminToken,
+            email: sessionDoc.email,
+          };
+        });
+
+        if (outcome.status === 'pending') {
+          return sendJson(res, 200, outcome);
+        }
+        await recordAuditLog({
+          event: 'admin_session_claimed',
+          actor: outcome.email,
+          target: challengeId,
+          ipMasked: maskIp(clientIp(req)),
+        });
+        res.setHeader('Set-Cookie', formatAdminCookie(outcome.adminToken, cfg.adminSessionTtlSec, req));
+        return sendJson(res, 200, outcome);
+      }
+
+      if (pathname === '/api/admin/logout' && req.method === 'POST') {
+        const authz = await authorizeAdminSession(req);
+        if (authz.ok && authz.jti) {
+          const useFirestore = Boolean(cfg.serviceAccount && cfg.firebaseProjectId);
+          if (useFirestore) {
+            const existing = await readFirestoreAdminDoc(cfg, 'adminSessions', authz.jti);
+            if (existing) {
+              await writeFirestoreDoc(cfg, 'adminSessions', authz.jti, { ...existing, active: false });
+            }
+          } else {
+            const store = loadStore(cfg.storeFile);
+            if (store.adminSessions[authz.jti]) {
+              store.adminSessions[authz.jti].active = false;
+              saveStore(cfg.storeFile, store);
+            }
+          }
+          await recordAuditLog({
+            event: 'admin_logout',
+            actor: authz.email,
+            target: authz.jti,
+            ipMasked: maskIp(clientIp(req)),
+          });
+        }
+        res.setHeader('Set-Cookie', formatAdminCookie('', 0, req));
+        return sendJson(res, 200, { loggedOut: true });
+      }
+
       if (pathname === '/api/admin/pass/list' && req.method === 'GET') {
-        const authz = await authorizeAdminRequest(req);
+        const authz = await authorizeAdminSession(req);
         if (!authz.ok) {
-          return sendJson(res, authz.invalidSecret ? 403 : 401, { error: 'Admin authorization required.' });
+          return sendJson(res, 401, { error: '2FA email-verified admin session required.' });
         }
         const useFirestore = Boolean(cfg.serviceAccount && cfg.firebaseProjectId);
         const items = useFirestore
@@ -1178,9 +1684,9 @@ export function createStoreHandler(configOverrides = {}) {
       }
 
       if (pathname === '/api/admin/pass/generate' && req.method === 'POST') {
-        const authz = await authorizeAdminRequest(req);
+        const authz = await authorizeAdminSession(req);
         if (!authz.ok) {
-          return sendJson(res, authz.invalidSecret ? 403 : 401, { error: 'Admin authorization required.' });
+          return sendJson(res, 401, { error: '2FA email-verified admin session required.' });
         }
         const useFirestore = Boolean(cfg.serviceAccount && cfg.firebaseProjectId);
         if (!useFirestore && !cfg.sandboxMode) {
@@ -1193,7 +1699,7 @@ export function createStoreHandler(configOverrides = {}) {
         const planName = String(body.planName || PLANS.personal.name).trim().slice(0, 80) || PLANS.personal.name;
         const note = String(body.note || '').trim().slice(0, 140);
         const createdAt = new Date().toISOString();
-        const createdBy = authz.user?.email || 'admin-secret';
+        const createdBy = authz.email || cfg.adminApproverEmail;
         const store = useFirestore ? null : loadStore(cfg.storeFile);
         const records = [];
 
@@ -1219,6 +1725,13 @@ export function createStoreHandler(configOverrides = {}) {
         }
         if (store) saveStore(cfg.storeFile, store);
 
+        await recordAuditLog({
+          event: 'pass_generated',
+          actor: createdBy,
+          target: records.map((r) => r.code).join(','),
+          ipMasked: maskIp(clientIp(req)),
+        });
+
         const origin = requestOrigin(req) || cfg.appOrigin;
         return sendJson(res, 201, {
           codes: records.map((r) => r.code),
@@ -1227,9 +1740,9 @@ export function createStoreHandler(configOverrides = {}) {
       }
 
       if (pathname === '/api/admin/pass/grant' && req.method === 'POST') {
-        const authz = await authorizeAdminRequest(req);
+        const authz = await authorizeAdminSession(req);
         if (!authz.ok) {
-          return sendJson(res, authz.invalidSecret ? 403 : 401, { error: 'Admin authorization required.' });
+          return sendJson(res, 401, { error: '2FA email-verified admin session required.' });
         }
         const useFirestore = Boolean(cfg.serviceAccount && cfg.firebaseProjectId);
         if (!useFirestore && !cfg.sandboxMode) {
@@ -1281,10 +1794,16 @@ export function createStoreHandler(configOverrides = {}) {
             planId: 'personal',
             provider: 'admin_grant',
             orderId: `grant_${crypto.randomBytes(6).toString('hex')}`,
-            paymentId: authz.user?.email || 'admin-secret',
+            paymentId: authz.email || cfg.adminApproverEmail,
             durationDays,
             maxDevices,
             planName,
+          });
+          await recordAuditLog({
+            event: 'pass_granted_active',
+            actor: authz.email,
+            target: targetUser.email,
+            ipMasked: maskIp(clientIp(req)),
           });
           return sendJson(res, 200, {
             status: 'active',
@@ -1306,7 +1825,7 @@ export function createStoreHandler(configOverrides = {}) {
           licenseKey: generateLicenseKey(),
           provider: 'admin_grant',
           orderId: `grant_${crypto.randomBytes(6).toString('hex')}`,
-          createdBy: authz.user?.email || 'admin-secret',
+          createdBy: authz.email || cfg.adminApproverEmail,
           createdAt: new Date().toISOString(),
         };
         if (useFirestore) {
@@ -1316,6 +1835,12 @@ export function createStoreHandler(configOverrides = {}) {
           store.pendingGrants[emailHash] = pendingRecord;
           saveStore(cfg.storeFile, store);
         }
+        await recordAuditLog({
+          event: 'pass_granted_pending',
+          actor: authz.email,
+          target: email,
+          ipMasked: maskIp(clientIp(req)),
+        });
         return sendJson(res, 200, {
           status: 'pending',
           createdAccount: false,
@@ -1327,9 +1852,9 @@ export function createStoreHandler(configOverrides = {}) {
       }
 
       if (pathname === '/api/admin/pass/revoke' && req.method === 'POST') {
-        const authz = await authorizeAdminRequest(req);
+        const authz = await authorizeAdminSession(req);
         if (!authz.ok) {
-          return sendJson(res, authz.invalidSecret ? 403 : 401, { error: 'Admin authorization required.' });
+          return sendJson(res, 401, { error: '2FA email-verified admin session required.' });
         }
         const body = parseJsonSafe(await readRawBody(req)) || {};
         const code = normalizePassCode(body.code);
@@ -1356,6 +1881,12 @@ export function createStoreHandler(configOverrides = {}) {
           store.passCodes[code] = updated;
           saveStore(cfg.storeFile, store);
         }
+        await recordAuditLog({
+          event: 'pass_revoked',
+          actor: authz.email,
+          target: code,
+          ipMasked: maskIp(clientIp(req)),
+        });
         return sendJson(res, 200, { revoked: true, record: updated });
       }
 

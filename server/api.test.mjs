@@ -688,125 +688,224 @@ test('rejects path traversal and serves legal SPA routes and robots.txt cleanly'
   }
 });
 
-test('owner pass generator issues redeemable and direct passes safely without public bypass', async () => {
+test('owner admin panel enforces 2FA email approval, lockout, session binding, and revocation', async () => {
+  const sentEmails = [];
   const srv = await startTestServer({
     ADMIN_PASS_SECRET: 'test-owner-secret-99',
+    ADMIN_APPROVER_EMAIL: 'mohanrajauria@gmail.com',
+    sendAdminEmail: async (payload) => {
+      sentEmails.push(payload);
+    },
+  });
+  const uaHeaders = { 'User-Agent': 'BingeIt-Owner-Browser/1.0', 'Content-Type': 'application/json' };
+
+  try {
+    // 1. Even with the exact ADMIN_PASS_SECRET header, direct /api/admin/pass/* access is DENIED (requires 2FA session)
+    const directAttempt = await fetch(`${srv.baseUrl}/api/admin/pass/generate`, {
+      method: 'POST',
+      headers: { ...uaHeaders, 'x-admin-secret': 'test-owner-secret-99' },
+      body: JSON.stringify({ durationDays: 365 }),
+    });
+    assert.equal(directAttempt.status, 401);
+
+    // 2. Wrong passcode 5 times triggers 429 brute-force lockout
+    for (let i = 0; i < 5; i++) {
+      const badStart = await fetch(`${srv.baseUrl}/api/admin/challenge/start`, {
+        method: 'POST',
+        headers: uaHeaders,
+        body: JSON.stringify({ secret: `wrong-${i}` }),
+      });
+      assert.equal(badStart.status, 403);
+    }
+    const lockedOut = await fetch(`${srv.baseUrl}/api/admin/challenge/start`, {
+      method: 'POST',
+      headers: uaHeaders,
+      body: JSON.stringify({ secret: 'test-owner-secret-99' }),
+    });
+    assert.equal(lockedOut.status, 429);
+
+    // Unlock fresh server for happy-path 2FA + pass gen tests (lockout proved above)
+  } finally {
+    srv.close();
+  }
+
+  const emails2 = [];
+  const srv2 = await startTestServer({
+    ADMIN_PASS_SECRET: 'test-owner-secret-99',
+    ADMIN_APPROVER_EMAIL: 'mohanrajauria@gmail.com',
+    sendAdminEmail: async (payload) => {
+      emails2.push(payload);
+    },
   });
   try {
-    // Public / unauthorized caller cannot inspect or mint admin passes
-    const unauthGen = await fetch(`${srv.baseUrl}/api/admin/pass/generate`, {
+    // Factor 1: passcode triggers verification email strictly to mohanrajauria@gmail.com
+    const startRes = await fetch(`${srv2.baseUrl}/api/admin/challenge/start`, {
+      method: 'POST',
+      headers: uaHeaders,
+      body: JSON.stringify({ secret: 'test-owner-secret-99' }),
+    });
+    assert.equal(startRes.status, 201);
+    const startJson = await startRes.json();
+    assert.ok(startJson.challengeId && startJson.pollToken);
+    assert.equal(startJson.approverMasked, 'mo***@gmail.com');
+    assert.equal('approvalNonce' in startJson, false); // never exposed to requesting browser
+    assert.equal(emails2.length, 1);
+    assert.equal(emails2[0].email, 'mohanrajauria@gmail.com');
+
+    const emailUrl = new URL(emails2[0].continueUrl);
+    const nonce = emailUrl.searchParams.get('nonce');
+    assert.ok(nonce);
+
+    // Requesting browser cannot claim before email approval
+    const preClaim = await (await fetch(`${srv2.baseUrl}/api/admin/challenge/claim`, {
+      method: 'POST',
+      headers: uaHeaders,
+      body: JSON.stringify({ challengeId: startJson.challengeId, pollToken: startJson.pollToken }),
+    })).json();
+    assert.equal(preClaim.status, 'pending');
+
+    // Non-owner email cannot approve even with emailed nonce
+    const outsiderReg = await (await fetch(`${srv2.baseUrl}/api/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ durationDays: 365 }),
-    });
-    assert.equal(unauthGen.status, 401);
-
-    const wrongSecret = await fetch(`${srv.baseUrl}/api/admin/pass/generate`, {
+      body: JSON.stringify({ email: 'attacker@example.com', password: 'password123' }),
+    })).json();
+    const badApprover = await fetch(`${srv2.baseUrl}/api/admin/challenge/approve`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-admin-secret': 'wrong-secret' },
-      body: JSON.stringify({ durationDays: 365 }),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${outsiderReg.idToken}` },
+      body: JSON.stringify({ challengeId: startJson.challengeId, approvalNonce: nonce }),
     });
-    assert.equal(wrongSecret.status, 403);
+    assert.equal(badApprover.status, 403);
 
-    // Owner generates 2 passes (one for redemption, one to revoke)
-    const genRes = await fetch(`${srv.baseUrl}/api/admin/pass/generate`, {
+    // Owner email mohanrajauria@gmail.com approves cleanly
+    const ownerReg = await (await fetch(`${srv2.baseUrl}/api/auth/register`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-admin-secret': 'test-owner-secret-99',
-      },
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'mohanrajauria@gmail.com', password: 'password123' }),
+    })).json();
+    const approveRes = await fetch(`${srv2.baseUrl}/api/admin/challenge/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerReg.idToken}` },
+      body: JSON.stringify({ challengeId: startJson.challengeId, approvalNonce: nonce }),
+    });
+    assert.equal(approveRes.status, 200);
+
+    // Mismatched browser UA cannot hijack claim
+    const stolenClaim = await fetch(`${srv2.baseUrl}/api/admin/challenge/claim`, {
+      method: 'POST',
+      headers: { 'User-Agent': 'Attacker-Client/9.9', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ challengeId: startJson.challengeId, pollToken: startJson.pollToken }),
+    });
+    assert.equal(stolenClaim.status, 403);
+
+    // Original requesting browser claims HttpOnly admin cookie + session token
+    const claimRes = await fetch(`${srv2.baseUrl}/api/admin/challenge/claim`, {
+      method: 'POST',
+      headers: uaHeaders,
+      body: JSON.stringify({ challengeId: startJson.challengeId, pollToken: startJson.pollToken }),
+    });
+    assert.equal(claimRes.status, 200);
+    const claimCookie = claimRes.headers.get('set-cookie') || '';
+    assert.ok(claimCookie.includes('HttpOnly') && claimCookie.includes('SameSite=Strict'));
+    const claimJson = await claimRes.json();
+    assert.equal(claimJson.authorized, true);
+    const adminCookieHeader = claimCookie.split(';')[0];
+
+    // Stolen admin session from another UA fails 401
+    const uaMismatchUse = await fetch(`${srv2.baseUrl}/api/admin/pass/list`, {
+      headers: { 'User-Agent': 'Evil/1.0', Cookie: adminCookieHeader },
+    });
+    assert.equal(uaMismatchUse.status, 401);
+
+    // Authorized owner session generates 2 passes, redeems & revokes cleanly
+    const genRes = await fetch(`${srv2.baseUrl}/api/admin/pass/generate`, {
+      method: 'POST',
+      headers: { ...uaHeaders, Cookie: adminCookieHeader },
       body: JSON.stringify({ count: 2, durationDays: 365, note: 'Tester batch' }),
     });
     assert.equal(genRes.status, 201);
-    const genData = await genRes.json();
-    assert.equal(genData.codes.length, 2);
-    const [passOne, passTwo] = genData.codes;
+    const [passOne, passTwo] = (await genRes.json()).codes;
     assert.match(passOne, /^BI-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}$/);
 
-    // Register user 1 & redeem passOne concurrently -> only one wins, second gets 409
-    const reg1 = await (await fetch(`${srv.baseUrl}/api/auth/register`, {
+    // Normal users still authenticate & redeem cleanly with 1 step (no 2FA for normal users)
+    const reg1 = await (await fetch(`${srv2.baseUrl}/api/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: 'passuser1@example.com', password: 'password123' }),
     })).json();
-    const reg2 = await (await fetch(`${srv.baseUrl}/api/auth/register`, {
+    const reg2 = await (await fetch(`${srv2.baseUrl}/api/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: 'passuser2@example.com', password: 'password123' }),
     })).json();
 
     const [r1, r2] = await Promise.all([
-      fetch(`${srv.baseUrl}/api/pass/redeem`, {
+      fetch(`${srv2.baseUrl}/api/pass/redeem`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${reg1.idToken}` },
         body: JSON.stringify({ code: passOne }),
       }),
-      fetch(`${srv.baseUrl}/api/pass/redeem`, {
+      fetch(`${srv2.baseUrl}/api/pass/redeem`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${reg2.idToken}` },
         body: JSON.stringify({ code: passOne }),
       }),
     ]);
-    const statuses = [r1.status, r2.status].sort();
-    assert.deepEqual(statuses, [200, 409]);
+    assert.deepEqual([r1.status, r2.status].sort(), [200, 409]);
 
-    // Winner can now access downloads
     const winnerToken = r1.status === 200 ? reg1.idToken : reg2.idToken;
-    const dlRes = await fetch(`${srv.baseUrl}/api/downloads`, {
-      headers: { Authorization: `Bearer ${winnerToken}` },
-    });
-    assert.equal(dlRes.status, 200);
+    assert.equal((await fetch(`${srv2.baseUrl}/api/downloads`, { headers: { Authorization: `Bearer ${winnerToken}` } })).status, 200);
 
-    // Revoked pass cannot be redeemed
-    const revRes = await fetch(`${srv.baseUrl}/api/admin/pass/revoke`, {
+    // Revoke unused passTwo
+    const revRes = await fetch(`${srv2.baseUrl}/api/admin/pass/revoke`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-admin-secret': 'test-owner-secret-99' },
+      headers: { ...uaHeaders, Cookie: adminCookieHeader },
       body: JSON.stringify({ code: passTwo }),
     });
     assert.equal(revRes.status, 200);
-
     const loserToken = r1.status === 200 ? reg2.idToken : reg1.idToken;
-    const redeemRevoked = await fetch(`${srv.baseUrl}/api/pass/redeem`, {
+    assert.equal((await fetch(`${srv2.baseUrl}/api/pass/redeem`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${loserToken}` },
       body: JSON.stringify({ code: passTwo }),
-    });
-    assert.equal(redeemRevoked.status, 409);
+    })).status, 409);
 
-    // Direct admin grant for existing/new account unlocks license immediately,
-    // and pre-provisioning an unregistered email auto-promotes on first sign-in.
-    const grantNew = await fetch(`${srv.baseUrl}/api/admin/pass/grant`, {
+    // Direct admin grant for new + pending user
+    const grantNew = await (await fetch(`${srv2.baseUrl}/api/admin/pass/grant`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-admin-secret': 'test-owner-secret-99' },
-      body: JSON.stringify({
-        email: 'createdbyadmin@example.com',
-        password: 'password123',
-        durationDays: 90,
-      }),
-    });
-    assert.equal(grantNew.status, 200);
-    const grantNewJson = await grantNew.json();
-    assert.equal(grantNewJson.status, 'active');
-    assert.equal(grantNewJson.createdAccount, true);
+      headers: { ...uaHeaders, Cookie: adminCookieHeader },
+      body: JSON.stringify({ email: 'createdbyadmin@example.com', password: 'password123', durationDays: 90 }),
+    })).json();
+    assert.equal(grantNew.status, 'active');
+    assert.equal(grantNew.createdAccount, true);
 
-    const pendingGrant = await fetch(`${srv.baseUrl}/api/admin/pass/grant`, {
+    const pendingGrant = await (await fetch(`${srv2.baseUrl}/api/admin/pass/grant`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-admin-secret': 'test-owner-secret-99' },
+      headers: { ...uaHeaders, Cookie: adminCookieHeader },
       body: JSON.stringify({ email: 'futureuser@example.com', durationDays: 30 }),
-    });
-    assert.equal(pendingGrant.status, 200);
-    assert.equal((await pendingGrant.json()).status, 'pending');
+    })).json();
+    assert.equal(pendingGrant.status, 'pending');
 
-    const regFuture = await (await fetch(`${srv.baseUrl}/api/auth/register`, {
+    const regFuture = await (await fetch(`${srv2.baseUrl}/api/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: 'futureuser@example.com', password: 'password123' }),
     })).json();
-    const futureLic = await (await fetch(`${srv.baseUrl}/api/license`, {
+    const futureLic = await (await fetch(`${srv2.baseUrl}/api/license`, {
       headers: { Authorization: `Bearer ${regFuture.idToken}` },
     })).json();
     assert.equal(futureLic.licensed, true);
+
+    // Logout revokes session server-side immediately
+    await fetch(`${srv2.baseUrl}/api/admin/logout`, {
+      method: 'POST',
+      headers: { ...uaHeaders, Cookie: adminCookieHeader },
+    });
+    const postLogoutUse = await fetch(`${srv2.baseUrl}/api/admin/pass/list`, {
+      headers: { ...uaHeaders, Cookie: adminCookieHeader },
+    });
+    assert.equal(postLogoutUse.status, 401);
   } finally {
-    srv.close();
+    srv2.close();
   }
 });

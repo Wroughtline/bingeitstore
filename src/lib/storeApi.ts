@@ -65,32 +65,54 @@ export interface PassCodeRecord {
 
 export interface AdminSessionStatus {
   authorized: boolean;
-  method: 'secret' | 'verified_email' | null;
+  method: '2fa_email' | null;
+  twoFactorRequired?: boolean;
+  approverMasked?: string;
   adminConfigured: boolean;
   secretConfigured: boolean;
   firestoreAdminConfigured: boolean;
   projectId: string;
   email: string;
+  expiresAtMs?: number;
+}
+
+export interface AdminChallengeStart {
+  challengeId: string;
+  pollToken: string;
+  expiresAtMs: number;
+  approverMasked: string;
+}
+
+export interface AdminChallengeInspect {
+  challengeId: string;
+  status: 'pending' | 'approved' | 'claimed' | string;
+  expiresAtMs: number;
+  createdAtMs: number;
+  requesterUaSummary: string;
+  requesterIpMasked: string;
+  approverEmail: string;
 }
 
 async function apiFetch<T>(
   path: string,
   init: RequestInit = {},
   session?: AuthSession | null,
-  adminSecret?: string
+  extraHeaders?: Record<string, string>
 ): Promise<T> {
   const headers = new Headers(init.headers);
   if (session) {
     const token = await session.getToken();
     headers.set('Authorization', `Bearer ${token}`);
   }
-  if (adminSecret && adminSecret.trim()) {
-    headers.set('X-Admin-Secret', adminSecret.trim());
+  if (extraHeaders) {
+    for (const [k, v] of Object.entries(extraHeaders)) {
+      if (v) headers.set(k, v);
+    }
   }
   if (init.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  const res = await fetch(path, { ...init, headers });
+  const res = await fetch(path, { credentials: 'include', ...init, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.error || `Request failed (${res.status})`);
@@ -168,33 +190,68 @@ export function redeemPassCode(session: AuthSession, code: string) {
   );
 }
 
-export function fetchAdminSession(session: AuthSession | null, adminSecret?: string) {
-  return apiFetch<AdminSessionStatus>('/api/admin/session', {}, session, adminSecret);
+export function fetchAdminSession() {
+  return apiFetch<AdminSessionStatus>('/api/admin/session');
 }
 
-export function listAdminPasses(session: AuthSession | null, adminSecret?: string) {
-  return apiFetch<{ passes: PassCodeRecord[] }>('/api/admin/pass/list', {}, session, adminSecret);
+export function startAdminChallenge(secret: string) {
+  return apiFetch<AdminChallengeStart>('/api/admin/challenge/start', {
+    method: 'POST',
+    body: JSON.stringify({ secret }),
+  });
 }
 
-export function generateAdminPasses(
-  session: AuthSession | null,
-  adminSecret: string,
-  payload: { durationDays: number; maxDevices?: number; note?: string; count?: number; planName?: string }
+export function inspectAdminChallenge(challengeId: string, nonce: string) {
+  const qs = new URLSearchParams({ id: challengeId, nonce }).toString();
+  return apiFetch<AdminChallengeInspect>(`/api/admin/challenge/inspect?${qs}`);
+}
+
+export function approveAdminChallenge(
+  idToken: string,
+  challengeId: string,
+  approvalNonce: string
 ) {
-  return apiFetch<{ codes: string[]; records: PassCodeRecord[] }>(
-    '/api/admin/pass/generate',
+  return apiFetch<{ approved: boolean; challengeId: string }>(
+    '/api/admin/challenge/approve',
     {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ challengeId, approvalNonce }),
     },
-    session,
-    adminSecret
+    null,
+    { Authorization: `Bearer ${idToken}` }
   );
 }
 
+export function claimAdminChallenge(challengeId: string, pollToken: string) {
+  return apiFetch<{
+    status: 'pending' | 'claimed';
+    authorized?: boolean;
+    expiresAtMs?: number;
+    email?: string;
+  }>('/api/admin/challenge/claim', {
+    method: 'POST',
+    body: JSON.stringify({ challengeId, pollToken }),
+  });
+}
+
+export function logoutAdminSession() {
+  return apiFetch<{ loggedOut: boolean }>('/api/admin/logout', { method: 'POST' });
+}
+
+export function listAdminPasses() {
+  return apiFetch<{ passes: PassCodeRecord[] }>('/api/admin/pass/list');
+}
+
+export function generateAdminPasses(
+  payload: { durationDays: number; maxDevices?: number; note?: string; count?: number; planName?: string }
+) {
+  return apiFetch<{ codes: string[]; records: PassCodeRecord[] }>('/api/admin/pass/generate', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
 export function grantAdminPass(
-  session: AuthSession | null,
-  adminSecret: string,
   payload: { email: string; password?: string; durationDays: number; maxDevices?: number; planName?: string }
 ) {
   return apiFetch<{
@@ -206,27 +263,17 @@ export function grantAdminPass(
     licenseKey?: string;
     durationDays?: number;
     message?: string;
-  }>(
-    '/api/admin/pass/grant',
-    {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    },
-    session,
-    adminSecret
-  );
+  }>('/api/admin/pass/grant', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
 }
 
-export function revokeAdminPass(session: AuthSession | null, adminSecret: string, code: string) {
-  return apiFetch<{ revoked: boolean; record: PassCodeRecord }>(
-    '/api/admin/pass/revoke',
-    {
-      method: 'POST',
-      body: JSON.stringify({ code }),
-    },
-    session,
-    adminSecret
-  );
+export function revokeAdminPass(code: string) {
+  return apiFetch<{ revoked: boolean; record: PassCodeRecord }>('/api/admin/pass/revoke', {
+    method: 'POST',
+    body: JSON.stringify({ code }),
+  });
 }
 
 let rzpPromise: Promise<void> | null = null;
