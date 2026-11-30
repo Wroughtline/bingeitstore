@@ -6,6 +6,7 @@ import {
   signInAccount,
   signInWithGoogle,
 } from '../lib/firebase';
+import { requestServerPasswordReset } from '../lib/storeApi';
 import { CloseIcon } from './Icons';
 
 interface AuthModalProps {
@@ -97,7 +98,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setError('');
     setBusy(true);
     try {
-      await resetPassword(email);
+      const serverRes = await requestServerPasswordReset(trimmedEmail).catch(() => ({
+        sent: false,
+        handledByServer: false,
+      }));
+      if (!serverRes.handledByServer) {
+        await resetPassword(trimmedEmail);
+      }
       setNotice('Password reset link sent to your email.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not send reset email.');

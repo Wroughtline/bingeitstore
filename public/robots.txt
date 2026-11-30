@@ -8,3 +8,5 @@ Allow: /contact
 Disallow: /api/
 Disallow: /admin
 Disallow: /pass-gen
+Disallow: /auth-action
+Disallow: /native-auth

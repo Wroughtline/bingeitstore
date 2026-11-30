@@ -12,6 +12,10 @@ import {
   signInWithEmailLink,
   GoogleAuthProvider,
   sendPasswordResetEmail,
+  verifyPasswordResetCode,
+  confirmPasswordReset,
+  applyActionCode,
+  checkActionCode,
   signOut,
   type Auth,
 } from 'firebase/auth';
@@ -21,6 +25,13 @@ export interface AuthSession {
   email: string;
   mode: 'firebase' | 'sandbox';
   getToken: (forceRefresh?: boolean) => Promise<string>;
+}
+
+export interface FirebaseCredentials {
+  uid: string;
+  email: string;
+  idToken: string;
+  refreshToken: string;
 }
 
 const SANDBOX_STORAGE_KEY = 'nm_store_sandbox_session_v1';
@@ -129,7 +140,9 @@ function formatFirebaseAuthError(err: unknown): string {
       return 'An account already exists for this email. Try Sign In instead.';
     case 'auth/invalid-action-code':
     case 'auth/expired-action-code':
-      return 'This verification link is invalid or has already expired. Request a new 2FA email.';
+      return 'This action link is invalid or has already expired. Please request a new link.';
+    case 'auth/weak-password':
+      return 'Choose a stronger password (at least 6 characters).';
     default:
       return err instanceof Error ? err.message : 'Authentication failed.';
   }
@@ -217,6 +230,67 @@ export async function getCurrentFirebaseToken(forceRefresh = true): Promise<stri
     throw new Error('No active Firebase sign-in session found.');
   }
   return await fbAuth.currentUser.getIdToken(forceRefresh);
+}
+
+export async function getCurrentFirebaseCredentials(forceRefresh = true): Promise<FirebaseCredentials> {
+  if (isFirebaseConfigured && fbAuth?.currentUser) {
+    const user = fbAuth.currentUser;
+    const idToken = await user.getIdToken(forceRefresh);
+    return {
+      uid: user.uid,
+      email: user.email || '',
+      idToken,
+      refreshToken: user.refreshToken || '',
+    };
+  }
+  const sandbox = readSandboxStored();
+  if (sandbox) {
+    return {
+      uid: sandbox.uid,
+      email: sandbox.email,
+      idToken: sandbox.idToken,
+      refreshToken: '',
+    };
+  }
+  throw new Error('No active sign-in session found.');
+}
+
+export async function verifyResetCode(oobCode: string): Promise<string> {
+  if (!isFirebaseConfigured || !fbAuth) {
+    throw new Error('Password reset requires live Firebase Auth keys.');
+  }
+  try {
+    return await verifyPasswordResetCode(fbAuth, oobCode);
+  } catch (err) {
+    throw new Error(formatFirebaseAuthError(err));
+  }
+}
+
+export async function confirmResetPassword(oobCode: string, newPassword: string): Promise<void> {
+  if (!isFirebaseConfigured || !fbAuth) {
+    throw new Error('Password reset requires live Firebase Auth keys.');
+  }
+  try {
+    await confirmPasswordReset(fbAuth, oobCode, newPassword);
+  } catch (err) {
+    throw new Error(formatFirebaseAuthError(err));
+  }
+}
+
+export async function applyAuthActionCode(oobCode: string): Promise<{ operation?: string; email?: string }> {
+  if (!isFirebaseConfigured || !fbAuth) {
+    throw new Error('Action verification requires live Firebase Auth keys.');
+  }
+  try {
+    const info = await checkActionCode(fbAuth, oobCode);
+    await applyActionCode(fbAuth, oobCode);
+    return {
+      operation: info.operation,
+      email: info.data?.email || undefined,
+    };
+  } catch (err) {
+    throw new Error(formatFirebaseAuthError(err));
+  }
 }
 
 export async function resetPassword(email: string): Promise<void> {

@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createStoreHandler } from './api.mjs';
+import { createStoreHandler, isAllowedNativeCallback } from './api.mjs';
 import vercelApiHandler from '../api/index.mjs';
 
 function startTestServer(overrides = {}) {
@@ -907,5 +907,179 @@ test('owner admin panel enforces 2FA email approval, lockout, session binding, a
     assert.equal(postLogoutUse.status, 401);
   } finally {
     srv2.close();
+  }
+});
+
+test('native app auth bridge validates callbacks, mints encrypted single-use exchange codes, and blocks replay', async () => {
+  assert.equal(isAllowedNativeCallback('http://127.0.0.1:49200/auth-callback'), true);
+  assert.equal(isAllowedNativeCallback('http://localhost:54321/auth-callback'), true);
+  assert.equal(isAllowedNativeCallback('bingeit://auth'), true);
+  assert.equal(isAllowedNativeCallback('https://evil.example/steal'), false);
+  assert.equal(isAllowedNativeCallback('http://127.0.0.1:80/auth-callback'), false);
+  assert.equal(isAllowedNativeCallback('bingeit://otherhost'), false);
+  assert.equal(isAllowedNativeCallback('javascript:alert(1)'), false);
+
+  const srv = await startTestServer({ STORE_TOKEN_SECRET: 'native-bridge-test-secret-0123456' });
+  try {
+    const reg = await (await fetch(`${srv.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'nativegoogle@example.com', password: 'password123' }),
+    })).json();
+    assert.ok(reg.idToken);
+
+    const state = crypto.randomBytes(16).toString('hex');
+
+    // Open-redirect and invalid-state checks
+    const evilCb = await fetch(`${srv.baseUrl}/api/app-auth/handoff`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        idToken: reg.idToken,
+        refreshToken: 'rt_test_1',
+        callback: 'https://attacker.example/steal',
+        state,
+      }),
+    });
+    assert.equal(evilCb.status, 400);
+
+    const badState = await fetch(`${srv.baseUrl}/api/app-auth/handoff`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        idToken: reg.idToken,
+        refreshToken: 'rt_test_1',
+        callback: 'bingeit://auth',
+        state: 'short',
+      }),
+    });
+    assert.equal(badState.status, 400);
+
+    // Loopback + custom Android scheme handoff -> single-use exchange
+    for (const cb of ['http://127.0.0.1:51234/auth-callback', 'bingeit://auth']) {
+      const hoRes = await fetch(`${srv.baseUrl}/api/app-auth/handoff`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          idToken: reg.idToken,
+          refreshToken: 'rt_demo_999',
+          callback: cb,
+          state,
+        }),
+      });
+      assert.equal(hoRes.status, 200);
+      const { redirectUrl } = await hoRes.json();
+      const parsed = new URL(redirectUrl);
+      assert.equal(parsed.searchParams.get('state'), state);
+      const code = parsed.searchParams.get('code');
+      assert.ok(code && code.startsWith('bia_'));
+
+      // Tampered code must fail 401
+      const tampered = await fetch(`${srv.baseUrl}/api/app-auth/exchange`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: `${code.slice(0, -4)}AAAA` }),
+      });
+      assert.equal(tampered.status, 401);
+
+      // First exchange succeeds
+      const ex1 = await fetch(`${srv.baseUrl}/api/app-auth/exchange`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code }),
+      });
+      assert.equal(ex1.status, 200);
+      const exJson = await ex1.json();
+      assert.equal(exJson.uid, reg.uid);
+      assert.equal(exJson.email, 'nativegoogle@example.com');
+      assert.equal(exJson.idToken, reg.idToken);
+      assert.equal(exJson.refreshToken, 'rt_demo_999');
+
+      // Replay must fail 409
+      const ex2 = await fetch(`${srv.baseUrl}/api/app-auth/exchange`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code }),
+      });
+      assert.equal(ex2.status, 409);
+    }
+  } finally {
+    srv.close();
+  }
+});
+
+test('password reset endpoint sends branded HTML with rewritten /auth-action URL when custom mailer is configured', async () => {
+  const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  const sentMails = [];
+  const origFetch = globalThis.fetch;
+
+  const srvNoMailer = await startTestServer();
+  try {
+    const badEmail = await fetch(`${srvNoMailer.baseUrl}/api/auth/password-reset`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'not-an-email' }),
+    });
+    assert.equal(badEmail.status, 400);
+
+    const noMailerRes = await fetch(`${srvNoMailer.baseUrl}/api/auth/password-reset`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'user@example.com' }),
+    });
+    assert.equal(noMailerRes.status, 200);
+    assert.equal((await noMailerRes.json()).handledByServer, false);
+  } finally {
+    srvNoMailer.close();
+  }
+
+  const srvWithMailer = await startTestServer({
+    FIREBASE_PROJECT_ID: 'bingeit-79b35',
+    APP_ORIGIN: 'https://bingeitstore.vercel.app',
+    ADMIN_APPROVER_EMAIL: 'mohanrajauria@gmail.com',
+    FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({
+      client_email: 'test@bingeit-79b35.iam.gserviceaccount.com',
+      private_key: pem,
+    }),
+    sendCustomMail: async (mail) => {
+      sentMails.push(mail);
+    },
+  });
+
+  globalThis.fetch = async (input, init) => {
+    const urlStr = String(input);
+    if (urlStr === 'https://oauth2.googleapis.com/token') {
+      return new Response(JSON.stringify({ access_token: 'mock_sa_token' }), { status: 200 });
+    }
+    if (urlStr.includes(':sendOobCode')) {
+      return new Response(
+        JSON.stringify({
+          oobLink: 'https://bingeit-79b35.firebaseapp.com/__/auth/action?mode=resetPassword&oobCode=OOB_SECRET_123&apiKey=K&lang=en',
+        }),
+        { status: 200 }
+      );
+    }
+    return origFetch(input, init);
+  };
+
+  try {
+    const res = await fetch(`${srvWithMailer.baseUrl}/api/auth/password-reset`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'user@example.com' }),
+    });
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.sent, true);
+    assert.equal(json.handledByServer, true);
+    assert.equal(sentMails.length, 1);
+    assert.equal(sentMails[0].to, 'user@example.com');
+    assert.equal(sentMails[0].replyTo, 'mohanrajauria@gmail.com');
+    assert.match(sentMails[0].subject, /BingeIt/i);
+    assert.ok(sentMails[0].html.includes('/auth-action?mode=resetPassword&amp;oobCode=OOB_SECRET_123'));
+  } finally {
+    globalThis.fetch = origFetch;
+    srvWithMailer.close();
   }
 });

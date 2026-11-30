@@ -276,6 +276,25 @@ export function revokeAdminPass(code: string) {
   });
 }
 
+export function requestServerPasswordReset(email: string) {
+  return apiFetch<{ sent: boolean; handledByServer: boolean }>('/api/auth/password-reset', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+}
+
+export function createAppAuthHandoff(payload: {
+  idToken: string;
+  refreshToken: string;
+  callback: string;
+  state: string;
+}) {
+  return apiFetch<{ redirectUrl: string; expiresAtMs: number }>('/api/app-auth/handoff', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
 let rzpPromise: Promise<void> | null = null;
 export function loadRazorpayScript(): Promise<void> {
   if ((window as unknown as { Razorpay?: unknown }).Razorpay) return Promise.resolve();

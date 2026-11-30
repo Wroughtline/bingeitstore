@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
+import { AuthActionPage } from './components/AuthActionPage';
 import { AuthModal } from './components/AuthModal';
+import { NativeAuthPage } from './components/NativeAuthPage';
 import { BackgroundVideo } from './components/BackgroundVideo';
 import { CaptureShowcase } from './components/CaptureShowcase';
 import { CheckoutModal } from './components/CheckoutModal';
@@ -53,12 +55,19 @@ const PLATFORM_TARGETS = [
   { name: 'Android', label: 'ANDROID' },
 ];
 
-type AdminRoute = '/pass-gen' | '/admin';
-type AppRoute = LegalRoute | AdminRoute;
+type UtilityRoute = '/pass-gen' | '/admin' | '/auth-action' | '/native-auth';
+type AppRoute = LegalRoute | UtilityRoute;
 
 function resolveAppRoute(pathname: string): AppRoute {
   const clean = pathname.replace(/\/+$/, '') || '/';
-  if (clean === '/pass-gen' || clean === '/admin') return clean;
+  if (
+    clean === '/pass-gen' ||
+    clean === '/admin' ||
+    clean === '/auth-action' ||
+    clean === '/native-auth'
+  ) {
+    return clean;
+  }
   return normalizeAppRoute(clean);
 }
 
@@ -117,17 +126,22 @@ export function App() {
 
   useEffect(() => {
     const isAdminRoute = route === '/pass-gen' || route === '/admin';
+    const isNoIndexRoute = isAdminRoute || route === '/auth-action' || route === '/native-auth';
     if (route === '/') {
       document.title = 'BingeIt — Native Streaming Client';
     } else if (isAdminRoute) {
       document.title = 'Pass Generator — BingeIt';
+    } else if (route === '/auth-action') {
+      document.title = 'Account Security Action — BingeIt';
+    } else if (route === '/native-auth') {
+      document.title = 'Connect BingeIt App — BingeIt';
     } else {
       const match = LEGAL_ROUTES.find((item) => item.path === route);
       document.title = match ? match.title : 'BingeIt';
     }
 
     let robotsMeta = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
-    if (isAdminRoute) {
+    if (isNoIndexRoute) {
       if (!robotsMeta) {
         robotsMeta = document.createElement('meta');
         robotsMeta.name = 'robots';
@@ -174,7 +188,7 @@ export function App() {
   }, [session, syncPortalState]);
 
   useEffect(() => {
-    if (!pendingRedeemCode || route === '/pass-gen' || route === '/admin') return;
+    if (!pendingRedeemCode || route === '/pass-gen' || route === '/admin' || route === '/auth-action' || route === '/native-auth') return;
     if (!session) {
       setAuthInitialMode('signin');
       setAuthModalOpen(true);
@@ -411,6 +425,20 @@ export function App() {
             session={session}
             onBackHome={() => navigateTo('/')}
             onSelfPassGranted={() => syncPortalState(session)}
+          />
+        ) : route === '/auth-action' ? (
+          <AuthActionPage
+            onBackHome={() => navigateTo('/')}
+            onOpenSignIn={() => {
+              navigateTo('/');
+              setAuthInitialMode('signin');
+              setAuthModalOpen(true);
+            }}
+          />
+        ) : route === '/native-auth' ? (
+          <NativeAuthPage
+            session={session}
+            onBackHome={() => navigateTo('/')}
           />
         ) : (
           <LegalPageView route={route} onNavigate={navigateTo} />

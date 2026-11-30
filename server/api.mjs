@@ -1,8 +1,10 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import tls from 'node:tls';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
@@ -145,6 +147,14 @@ export function createConfig(overrides = {}) {
     adminApproverEmail: String(env.ADMIN_APPROVER_EMAIL || 'mohanrajauria@gmail.com').trim().toLowerCase(),
     adminSessionTtlSec: Math.min(3600, Math.max(300, Number(env.ADMIN_SESSION_TTL_SEC || 1800))),
     sendAdminEmailHook: typeof overrides.sendAdminEmail === 'function' ? overrides.sendAdminEmail : null,
+    sendCustomMailHook: typeof overrides.sendCustomMail === 'function' ? overrides.sendCustomMail : null,
+    resendApiKey: (env.RESEND_API_KEY || '').trim(),
+    mailFrom: String(env.MAIL_FROM || env.SMTP_FROM || (env.SMTP_USER || '').trim() || 'BingeIt <onboarding@resend.dev>').trim(),
+    smtpHost: (env.SMTP_HOST || '').trim(),
+    smtpPort: Math.min(65535, Math.max(1, Number(env.SMTP_PORT || 587))),
+    smtpUser: (env.SMTP_USER || '').trim(),
+    smtpPass: (env.SMTP_PASS || '').trim(),
+    smtpSecure: String(env.SMTP_SECURE || '').toLowerCase() === 'true' || Number(env.SMTP_PORT || 587) === 465,
     adminEmails: new Set(
       String(env.ADMIN_EMAILS || env.VITE_SUPPORT_EMAIL || 'mohanrajauria@gmail.com')
         .split(',')
@@ -264,6 +274,234 @@ function verifyAdminSessionToken(secret, token) {
     return decoded;
   } catch {
     return null;
+  }
+}
+
+const VALID_APP_STATE_RE = /^[A-Za-z0-9_-]{16,128}$/;
+
+function appAuthAesKey(secret) {
+  return crypto.createHash('sha256').update(String(secret || '')).update(':app-auth-v1').digest();
+}
+
+function sealAppAuthCode(secret, payloadObj) {
+  const key = appAuthAesKey(secret);
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const plaintext = Buffer.from(JSON.stringify(payloadObj), 'utf8');
+  const encrypted = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `bia_${Buffer.concat([iv, tag, encrypted]).toString('base64url')}`;
+}
+
+function openAppAuthCode(secret, code) {
+  if (typeof code !== 'string' || !code.startsWith('bia_') || code.length > 16384) return null;
+  try {
+    const raw = Buffer.from(code.slice(4), 'base64url');
+    if (raw.length < 29) return null;
+    const iv = raw.subarray(0, 12);
+    const tag = raw.subarray(12, 28);
+    const encrypted = raw.subarray(28);
+    const decipher = crypto.createDecipheriv('aes-256-gcm', appAuthAesKey(secret), iv);
+    decipher.setAuthTag(tag);
+    const plaintext = Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8');
+    const decoded = JSON.parse(plaintext);
+    if (!decoded?.jti || !decoded?.uid || Number(decoded?.exp || 0) <= Date.now()) return null;
+    return decoded;
+  } catch {
+    return null;
+  }
+}
+
+export function isAllowedNativeCallback(raw) {
+  try {
+    const u = new URL(String(raw || ''));
+    if (u.username || u.password) return false;
+    if (u.protocol === 'bingeit:') {
+      return u.hostname === 'auth' && (u.pathname === '' || u.pathname === '/');
+    }
+    if (u.protocol === 'http:') {
+      if (u.hostname !== '127.0.0.1' && u.hostname !== 'localhost') return false;
+      const port = Number(u.port);
+      if (!Number.isInteger(port) || port < 1024 || port > 65535) return false;
+      return /^\/[A-Za-z0-9/_-]*$/.test(u.pathname) && !u.pathname.includes('..');
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function escapeHtml(raw) {
+  return String(raw || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function rewriteOobLinkToActionPage(oobLink, origin) {
+  const raw = String(oobLink || '').trim();
+  if (!raw) return '';
+  try {
+    const src = new URL(raw);
+    const dest = new URL(`${String(origin || 'https://bingeitstore.vercel.app').replace(/\/$/, '')}/auth-action`);
+    for (const key of ['mode', 'oobCode', 'apiKey', 'continueUrl', 'lang']) {
+      const val = src.searchParams.get(key);
+      if (val) dest.searchParams.set(key, val);
+    }
+    return dest.toString();
+  } catch {
+    return raw;
+  }
+}
+
+function buildBrandedAuthEmail({
+  kind,
+  actionUrl,
+  email,
+  requesterIpMasked = '',
+  requesterUaSummary = '',
+}) {
+  const is2fa = kind === 'EMAIL_SIGNIN';
+  const subject = is2fa
+    ? 'Approve BingeIt Admin Console 2FA Request'
+    : 'Reset your BingeIt account password';
+  const kicker = is2fa ? 'BINGEIT ADMIN · 2FA SECURITY CHECK' : 'BINGEIT ACCOUNT · PASSWORD RESET';
+  const headline = is2fa ? 'Approve Admin Pass Generator Access' : 'Reset Your BingeIt Password';
+  const bodyCopy = is2fa
+    ? 'Someone entered your BingeIt owner passcode and requested admin access to generate or grant passes.'
+    : `We received a request to reset the BingeIt password for ${email}. Click below to choose a new password.`;
+  const ctaLabel = is2fa ? 'Review & Approve 2FA Request' : 'Reset BingeIt Password';
+  const metaHtml = is2fa && (requesterUaSummary || requesterIpMasked)
+    ? `<p style="margin:14px 0 0;padding:12px 14px;background:#18181b;border:1px solid #27272a;border-radius:10px;color:#d4d4d8;font-size:13px;line-height:1.5;">
+         <strong>Device:</strong> ${escapeHtml(requesterUaSummary || 'Browser')}<br/>
+         <strong>Network:</strong> ${escapeHtml(requesterIpMasked || 'unknown')} · Expires in 10 minutes
+       </p>`
+    : '<p style="margin:14px 0 0;color:#a1a1aa;font-size:13px;line-height:1.5;">If you did not request this, you can safely ignore this email.</p>';
+
+  const html = `<!doctype html>
+<html>
+<body style="margin:0;padding:32px 16px;background:#09090b;color:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+  <div style="max-width:540px;margin:0 auto;background:#111114;border:1px solid #27272a;border-radius:16px;padding:32px;">
+    <div style="font-size:11px;letter-spacing:0.14em;font-weight:700;color:#f87171;text-transform:uppercase;">${escapeHtml(kicker)}</div>
+    <h1 style="margin:10px 0 12px;font-size:24px;line-height:1.25;color:#ffffff;">${escapeHtml(headline)}</h1>
+    <p style="margin:0;color:#d4d4d8;font-size:15px;line-height:1.6;">${escapeHtml(bodyCopy)}</p>
+    ${metaHtml}
+    <div style="margin:26px 0;">
+      <a href="${escapeHtml(actionUrl)}" style="display:inline-block;padding:13px 22px;background:#e50914;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;letter-spacing:0.04em;border-radius:10px;">
+        ${escapeHtml(ctaLabel)}
+      </a>
+    </div>
+    <p style="margin:18px 0 0;color:#71717a;font-size:12px;line-height:1.5;word-break:break-all;">
+      Direct link: <a href="${escapeHtml(actionUrl)}" style="color:#a1a1aa;">${escapeHtml(actionUrl)}</a>
+    </p>
+  </div>
+</body>
+</html>`;
+
+  const text = `${headline}\n\n${bodyCopy}\n\nOpen this link to continue:\n${actionUrl}\n\nIf you did not request this, you can ignore this email.\n`;
+  return { subject, html, text };
+}
+
+function readSmtpReply(socket) {
+  return new Promise((resolve, reject) => {
+    let buffer = '';
+    const onData = (chunk) => {
+      buffer += chunk.toString('utf8');
+      const lines = buffer.split(/\r?\n/);
+      if (!lines.length) return;
+      for (let i = 0; i < lines.length - 1; i++) {
+        const m = lines[i].match(/^(\d{3})([ -])/);
+        if (m && m[2] === ' ') {
+          cleanup();
+          resolve({ code: Number(m[1]), message: buffer.trim() });
+          return;
+        }
+      }
+    };
+    const onErr = (err) => { cleanup(); reject(err); };
+    const onClose = () => { cleanup(); reject(new Error('SMTP connection closed unexpectedly.')); };
+    const cleanup = () => {
+      socket.off('data', onData);
+      socket.off('error', onErr);
+      socket.off('close', onClose);
+    };
+    socket.on('data', onData);
+    socket.once('error', onErr);
+    socket.once('close', onClose);
+  });
+}
+
+async function sendSmtpMail(cfg, { to, subject, html, text, replyTo }) {
+  const fromMatch = cfg.mailFrom.match(/<([^>]+)>/);
+  const fromAddr = (fromMatch ? fromMatch[1] : cfg.smtpUser || cfg.mailFrom).trim();
+  const port = Number(cfg.smtpPort || 587);
+  let sock = cfg.smtpSecure
+    ? tls.connect({ host: cfg.smtpHost, port, servername: cfg.smtpHost, timeout: FETCH_TIMEOUT_MS })
+    : net.connect({ host: cfg.smtpHost, port, timeout: FETCH_TIMEOUT_MS });
+
+  const expectCode = async (validCodes) => {
+    const reply = await readSmtpReply(sock);
+    if (!validCodes.includes(reply.code)) {
+      throw new Error(`SMTP rejected step (${reply.code}): ${reply.message}`);
+    }
+    return reply;
+  };
+  const sendCmd = async (line, validCodes) => {
+    sock.write(`${line}\r\n`);
+    return expectCode(validCodes);
+  };
+
+  try {
+    await expectCode([220]);
+    const ehloHost = cfg.appOrigin.replace(/^https?:\/\//, '').split('/')[0] || 'localhost';
+    await sendCmd(`EHLO ${ehloHost}`, [250]);
+    if (!cfg.smtpSecure) {
+      await sendCmd('STARTTLS', [220]);
+      sock = await new Promise((resolve, reject) => {
+        const tlsSock = tls.connect(
+          { socket: sock, host: cfg.smtpHost, servername: cfg.smtpHost, timeout: FETCH_TIMEOUT_MS },
+          () => resolve(tlsSock)
+        );
+        tlsSock.once('error', reject);
+      });
+      await sendCmd(`EHLO ${ehloHost}`, [250]);
+    }
+    await sendCmd('AUTH LOGIN', [334]);
+    await sendCmd(Buffer.from(cfg.smtpUser, 'utf8').toString('base64'), [334]);
+    await sendCmd(Buffer.from(cfg.smtpPass, 'utf8').toString('base64'), [235]);
+    await sendCmd(`MAIL FROM:<${fromAddr}>`, [250]);
+    await sendCmd(`RCPT TO:<${to}>`, [250, 251]);
+    await sendCmd('DATA', [354]);
+    const boundary = `bi_${crypto.randomBytes(8).toString('hex')}`;
+    const mime = [
+      `From: ${cfg.mailFrom}`,
+      `To: ${to}`,
+      ...(replyTo ? [`Reply-To: ${replyTo}`] : []),
+      `Subject: =?UTF-8?B?${Buffer.from(subject, 'utf8').toString('base64')}?=`,
+      'MIME-Version: 1.0',
+      `Content-Type: multipart/alternative; boundary="${boundary}"`,
+      '',
+      `--${boundary}`,
+      'Content-Type: text/plain; charset=UTF-8',
+      'Content-Transfer-Encoding: base64',
+      '',
+      Buffer.from(text, 'utf8').toString('base64'),
+      '',
+      `--${boundary}`,
+      'Content-Type: text/html; charset=UTF-8',
+      'Content-Transfer-Encoding: base64',
+      '',
+      Buffer.from(html, 'utf8').toString('base64'),
+      '',
+      `--${boundary}--`,
+      '.',
+    ].join('\r\n');
+    await sendCmd(mime, [250]);
+    await sendCmd('QUIT', [221]).catch(() => {});
+  } finally {
+    sock.destroy();
   }
 }
 
@@ -616,8 +854,7 @@ function parseJsonSafe(buf) {
 export function createStoreHandler(configOverrides = {}) {
   const cfg = createConfig(configOverrides);
 
-  async function authenticateRequest(req) {
-    const token = parseBearer(req);
+  async function verifyTokenString(token) {
     if (!token) return null;
     if (token.startsWith('sbx.') && cfg.sandboxMode) {
       const payload = verifySandboxToken(cfg.tokenSecret, token);
@@ -634,6 +871,11 @@ export function createStoreHandler(configOverrides = {}) {
     const fbUser = await verifyFirebaseIdToken(cfg, token);
     if (!fbUser) return null;
     return { ...fbUser, mode: 'firebase', token };
+  }
+
+  async function authenticateRequest(req) {
+    const token = parseBearer(req);
+    return verifyTokenString(token);
   }
 
   function clientIp(req) {
@@ -724,10 +966,116 @@ export function createStoreHandler(configOverrides = {}) {
     await writeSecurityDoc('global_pass', { fails: 0, windowStartMs: 0, blockedUntilMs: 0 });
   }
 
-  async function sendAdminApprovalEmail({ email, continueUrl, challengeId }) {
+  function hasCustomMailer() {
+    return Boolean(
+      cfg.sendCustomMailHook ||
+      cfg.resendApiKey ||
+      (cfg.smtpHost && cfg.smtpUser && cfg.smtpPass)
+    );
+  }
+
+  async function dispatchBrandedMail({ to, subject, html, text }) {
+    if (cfg.sendCustomMailHook) {
+      await cfg.sendCustomMailHook({ to, subject, html, text, replyTo: cfg.adminApproverEmail });
+      return true;
+    }
+    if (cfg.resendApiKey) {
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${cfg.resendApiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: cfg.mailFrom,
+          to: [to],
+          reply_to: cfg.adminApproverEmail,
+          subject,
+          html,
+          text,
+        }),
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => '');
+        throw new HttpError(502, `Email delivery failed (${res.status}): ${errBody.slice(0, 120)}`);
+      }
+      return true;
+    }
+    if (cfg.smtpHost && cfg.smtpUser && cfg.smtpPass) {
+      await sendSmtpMail(cfg, {
+        to,
+        subject,
+        html,
+        text,
+        replyTo: cfg.adminApproverEmail,
+      });
+      return true;
+    }
+    return false;
+  }
+
+  async function mintFirebaseOobLink({ requestType, email, continueUrl = '', canHandleCodeInApp = false }) {
+    if (!cfg.serviceAccount || !cfg.firebaseProjectId) {
+      throw new HttpError(503, 'FIREBASE_SERVICE_ACCOUNT_JSON is required for custom auth links.');
+    }
+    const accessToken = await getGoogleAccessToken(cfg.serviceAccount);
+    const endpoint = `https://identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(cfg.firebaseProjectId)}/accounts:sendOobCode`;
+    const body = {
+      requestType,
+      email,
+      returnOobLink: true,
+      ...(continueUrl ? { continueUrl, canHandleCodeInApp } : {}),
+    };
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = data?.error?.message || `OOB link error (${res.status})`;
+      if (msg === 'EMAIL_NOT_FOUND') return null;
+      throw new HttpError(502, msg);
+    }
+    return data?.oobLink || '';
+  }
+
+  async function sendAdminApprovalEmail({
+    email,
+    continueUrl,
+    challengeId,
+    origin = '',
+    requesterIpMasked = '',
+    requesterUaSummary = '',
+  }) {
     if (cfg.sendAdminEmailHook) {
       await cfg.sendAdminEmailHook({ email, continueUrl, challengeId });
       return;
+    }
+    if (hasCustomMailer() && cfg.serviceAccount && cfg.firebaseProjectId) {
+      const oobLink = await mintFirebaseOobLink({
+        requestType: 'EMAIL_SIGNIN',
+        email,
+        continueUrl,
+        canHandleCodeInApp: true,
+      });
+      if (oobLink) {
+        const brandedUrl = rewriteOobLinkToActionPage(oobLink, origin || cfg.appOrigin);
+        const mail = buildBrandedAuthEmail({
+          kind: 'EMAIL_SIGNIN',
+          actionUrl: brandedUrl,
+          email,
+          requesterIpMasked,
+          requesterUaSummary,
+        });
+        await dispatchBrandedMail({ to: email, ...mail });
+        return;
+      }
     }
     if (!cfg.firebaseApiKey) {
       throw new HttpError(503, 'Firebase API key required to send admin 2FA verification email.');
@@ -1242,6 +1590,7 @@ export function createStoreHandler(configOverrides = {}) {
           stripeConfigured: Boolean(cfg.stripeSecretKey),
           githubProxyConfigured: Boolean(cfg.githubToken && cfg.githubRepo),
           tokenSecretConfigured: cfg.tokenSecretConfigured,
+          customMailerConfigured: hasCustomMailer(),
           latestVersion: rel?.tag || null,
           sandboxMode: cfg.sandboxMode,
           plans: Object.values(PLANS),
@@ -1310,6 +1659,106 @@ export function createStoreHandler(configOverrides = {}) {
           mode: 'sandbox',
           licensed: isLicenseActive(license),
           license,
+        });
+      }
+
+      if (pathname === '/api/auth/password-reset' && req.method === 'POST') {
+        const body = parseJsonSafe(await readRawBody(req)) || {};
+        const email = String(body.email || '').trim().toLowerCase();
+        if (!VALID_EMAIL_RE.test(email) || email.length > 254) {
+          return sendJson(res, 400, { error: 'Enter a valid email address.' });
+        }
+        const canServerReset = hasCustomMailer() && Boolean(cfg.serviceAccount && cfg.firebaseProjectId);
+        if (!canServerReset) {
+          return sendJson(res, 200, { sent: false, handledByServer: false });
+        }
+        const origin = (originAllowed && reqOrigin) ? reqOrigin : (requestOrigin(req) || cfg.appOrigin);
+        const oobLink = await mintFirebaseOobLink({ requestType: 'PASSWORD_RESET', email });
+        if (oobLink) {
+          const brandedUrl = rewriteOobLinkToActionPage(oobLink, origin);
+          const mail = buildBrandedAuthEmail({
+            kind: 'PASSWORD_RESET',
+            actionUrl: brandedUrl,
+            email,
+          });
+          await dispatchBrandedMail({ to: email, ...mail });
+        }
+        return sendJson(res, 200, { sent: true, handledByServer: true });
+      }
+
+      if (pathname === '/api/app-auth/handoff' && req.method === 'POST') {
+        const body = parseJsonSafe(await readRawBody(req)) || {};
+        const idToken = String(body.idToken || parseBearer(req) || '').trim();
+        const refreshToken = String(body.refreshToken || '').trim();
+        const callback = String(body.callback || '').trim();
+        const state = String(body.state || '').trim();
+        if (!VALID_APP_STATE_RE.test(state)) {
+          return sendJson(res, 400, { error: 'Invalid native authentication state.' });
+        }
+        if (!isAllowedNativeCallback(callback)) {
+          return sendJson(res, 400, { error: 'Untrusted native callback URL.' });
+        }
+        const user = await verifyTokenString(idToken);
+        if (!user?.uid) {
+          return sendJson(res, 401, { error: 'Valid Firebase session token required.' });
+        }
+        const jti = `appauth_${crypto.randomBytes(12).toString('hex')}`;
+        const expiresAtMs = Date.now() + 120 * 1000;
+        const code = sealAppAuthCode(cfg.tokenSecret, {
+          jti,
+          uid: user.uid,
+          email: user.email || '',
+          idToken,
+          refreshToken: refreshToken.slice(0, 4096),
+          exp: expiresAtMs,
+        });
+        const redirectTarget = new URL(callback);
+        redirectTarget.searchParams.set('code', code);
+        redirectTarget.searchParams.set('state', state);
+        return sendJson(res, 200, {
+          redirectUrl: redirectTarget.toString(),
+          expiresAtMs,
+        });
+      }
+
+      if (pathname === '/api/app-auth/exchange' && req.method === 'POST') {
+        const body = parseJsonSafe(await readRawBody(req)) || {};
+        const code = String(body.code || '').trim();
+        const payload = openAppAuthCode(cfg.tokenSecret, code);
+        if (!payload) {
+          return sendJson(res, 401, { error: 'Invalid or expired app sign-in code.' });
+        }
+        const useFirestore = Boolean(cfg.serviceAccount && cfg.firebaseProjectId);
+        await withActivationLock(`appauth:${payload.jti}`, async () => {
+          const lockId = `app_${payload.jti}`;
+          if (useFirestore) {
+            const created = await createFirestoreDocIfAbsent(cfg, 'processedOrders', lockId, {
+              kind: 'app_auth',
+              uid: payload.uid,
+              consumedAt: new Date().toISOString(),
+            });
+            if (!created) {
+              throw new HttpError(409, 'This sign-in code has already been used.');
+            }
+          } else {
+            const store = loadStore(cfg.storeFile);
+            if (store.processedOrders[lockId]) {
+              throw new HttpError(409, 'This sign-in code has already been used.');
+            }
+            store.processedOrders[lockId] = {
+              kind: 'app_auth',
+              uid: payload.uid,
+              consumedAt: new Date().toISOString(),
+            };
+            saveStore(cfg.storeFile, store);
+          }
+        });
+        return sendJson(res, 200, {
+          uid: payload.uid,
+          email: payload.email || '',
+          idToken: payload.idToken,
+          refreshToken: payload.refreshToken || '',
+          expiresIn: 3600,
         });
       }
 
@@ -1437,6 +1886,9 @@ export function createStoreHandler(configOverrides = {}) {
           email: cfg.adminApproverEmail,
           continueUrl,
           challengeId,
+          origin: continueOrigin,
+          requesterIpMasked,
+          requesterUaSummary,
         });
 
         const challengeDoc = {
