@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AuthModal } from './components/AuthModal';
-import { CaptureLightbox } from './components/CaptureLightbox';
-import { CaptureShowcase, type CaptureItem } from './components/CaptureShowcase';
+import { CaptureShowcase } from './components/CaptureShowcase';
 import { CheckoutModal } from './components/CheckoutModal';
 import { DownloadsPanel } from './components/DownloadsPanel';
 import { BrandMark, PlatformIcon } from './components/Icons';
@@ -57,7 +56,6 @@ export function App() {
   const [authInitialMode, setAuthInitialMode] = useState<'signin' | 'signup'>('signin');
   const [checkoutPlan, setCheckoutPlan] = useState<Plan | null>(null);
   const [pendingCheckoutPlan, setPendingCheckoutPlan] = useState<Plan | null>(null);
-  const [inspectedCapture, setInspectedCapture] = useState<CaptureItem | null>(null);
 
   useEffect(() => {
     fetchHealth().then(setHealth).catch(() => {});
@@ -205,7 +203,7 @@ export function App() {
           }}
         />
 
-        <CaptureShowcase onInspectCapture={setInspectedCapture} />
+        <CaptureShowcase />
 
         <PricingSection
           plan={activePlan}
@@ -299,11 +297,6 @@ export function App() {
           setLicense(activated);
           syncPortalState(session);
         }}
-      />
-
-      <CaptureLightbox
-        item={inspectedCapture}
-        onClose={() => setInspectedCapture(null)}
       />
     </>
   );
