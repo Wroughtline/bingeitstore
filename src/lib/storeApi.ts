@@ -48,11 +48,44 @@ export interface HealthStatus {
   plans: Plan[];
 }
 
-async function apiFetch<T>(path: string, init: RequestInit = {}, session?: AuthSession | null): Promise<T> {
+export interface PassCodeRecord {
+  code: string;
+  status: 'unused' | 'redeemed' | 'revoked' | string;
+  planId: string;
+  planName: string;
+  durationDays: number;
+  maxDevices: number;
+  note?: string;
+  createdBy?: string;
+  createdAt: string;
+  redeemedByEmail?: string;
+  redeemedAt?: string;
+  redeemUrl?: string;
+}
+
+export interface AdminSessionStatus {
+  authorized: boolean;
+  method: 'secret' | 'verified_email' | null;
+  adminConfigured: boolean;
+  secretConfigured: boolean;
+  firestoreAdminConfigured: boolean;
+  projectId: string;
+  email: string;
+}
+
+async function apiFetch<T>(
+  path: string,
+  init: RequestInit = {},
+  session?: AuthSession | null,
+  adminSecret?: string
+): Promise<T> {
   const headers = new Headers(init.headers);
   if (session) {
     const token = await session.getToken();
     headers.set('Authorization', `Bearer ${token}`);
+  }
+  if (adminSecret && adminSecret.trim()) {
+    headers.set('X-Admin-Secret', adminSecret.trim());
   }
   if (init.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
@@ -121,6 +154,78 @@ export function verifyCheckoutPayment(
       body: JSON.stringify(payload),
     },
     session
+  );
+}
+
+export function redeemPassCode(session: AuthSession, code: string) {
+  return apiFetch<{ licensed: boolean; license: LicenseRecord }>(
+    '/api/pass/redeem',
+    {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    },
+    session
+  );
+}
+
+export function fetchAdminSession(session: AuthSession | null, adminSecret?: string) {
+  return apiFetch<AdminSessionStatus>('/api/admin/session', {}, session, adminSecret);
+}
+
+export function listAdminPasses(session: AuthSession | null, adminSecret?: string) {
+  return apiFetch<{ passes: PassCodeRecord[] }>('/api/admin/pass/list', {}, session, adminSecret);
+}
+
+export function generateAdminPasses(
+  session: AuthSession | null,
+  adminSecret: string,
+  payload: { durationDays: number; maxDevices?: number; note?: string; count?: number; planName?: string }
+) {
+  return apiFetch<{ codes: string[]; records: PassCodeRecord[] }>(
+    '/api/admin/pass/generate',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    session,
+    adminSecret
+  );
+}
+
+export function grantAdminPass(
+  session: AuthSession | null,
+  adminSecret: string,
+  payload: { email: string; password?: string; durationDays: number; maxDevices?: number; planName?: string }
+) {
+  return apiFetch<{
+    status: 'active' | 'pending';
+    createdAccount: boolean;
+    uid?: string;
+    email: string;
+    license?: LicenseRecord;
+    licenseKey?: string;
+    durationDays?: number;
+    message?: string;
+  }>(
+    '/api/admin/pass/grant',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    session,
+    adminSecret
+  );
+}
+
+export function revokeAdminPass(session: AuthSession | null, adminSecret: string, code: string) {
+  return apiFetch<{ revoked: boolean; record: PassCodeRecord }>(
+    '/api/admin/pass/revoke',
+    {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    },
+    session,
+    adminSecret
   );
 }
 

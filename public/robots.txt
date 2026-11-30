@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Allow: /privacy
+Allow: /terms
+Allow: /refund-policy
+Allow: /shipping-policy
+Allow: /contact
+Disallow: /api/
+Disallow: /admin
+Disallow: /pass-gen

@@ -13,9 +13,12 @@ const STORE_PATH = path.join(DATA_DIR, 'store.json');
 const EPHEMERAL_FALLBACK_SECRET = crypto.randomBytes(32).toString('hex');
 
 const VALID_UID_RE = /^[A-Za-z0-9_-]{6,128}$/;
+const VALID_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const VALID_PASS_KEY_RE = /^(?:BI|BINGE)(?:-[A-Z0-9]{4}){3,4}$/;
 const VALID_RZP_ORDER_RE = /^order_[A-Za-z0-9]{6,40}$/;
 const VALID_RZP_PAY_RE = /^pay_[A-Za-z0-9]{6,40}$/;
 const VALID_HEX64_RE = /^[0-9a-f]{64}$/i;
+const FETCH_TIMEOUT_MS = 10000;
 
 class HttpError extends Error {
   constructor(statusCode, message) {
@@ -138,6 +141,13 @@ export function createConfig(overrides = {}) {
     stripeSecretKey,
     stripeWebhookSecret: (env.STRIPE_WEBHOOK_SECRET || '').trim(),
     sandboxMode,
+    adminPassSecret: (env.ADMIN_PASS_SECRET || '').trim(),
+    adminEmails: new Set(
+      String(env.ADMIN_EMAILS || env.VITE_SUPPORT_EMAIL || 'mohanrajauria@gmail.com')
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean)
+    ),
     storeFile: env.STORE_FILE || STORE_PATH,
     tokenSecret: deriveTokenSecret(env, serviceAccount, razorpayKeySecret),
     tokenSecretConfigured: Boolean((env.STORE_TOKEN_SECRET || '').trim().length >= 16),
@@ -152,12 +162,14 @@ function loadStore(storeFile) {
         users: parsed.users || {},
         licenses: parsed.licenses || {},
         processedOrders: parsed.processedOrders || {},
+        passCodes: parsed.passCodes || {},
+        pendingGrants: parsed.pendingGrants || {},
       };
     }
   } catch {
     // ignore corrupt cache and recover empty store
   }
-  return { users: {}, licenses: {}, processedOrders: {} };
+  return { users: {}, licenses: {}, processedOrders: {}, passCodes: {}, pendingGrants: {} };
 }
 
 function saveStore(storeFile, data) {
@@ -222,6 +234,7 @@ async function verifyFirebaseIdToken(cfg, idToken) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ idToken }),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) return null;
   const data = await res.json();
@@ -230,6 +243,7 @@ async function verifyFirebaseIdToken(cfg, idToken) {
   return {
     uid: user.localId,
     email: user.email || '',
+    emailVerified: Boolean(user.emailVerified),
     displayName: user.displayName || '',
   };
 }
@@ -240,7 +254,7 @@ async function getGoogleAccessToken(serviceAccount) {
   const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
   const claim = Buffer.from(JSON.stringify({
     iss: serviceAccount.client_email,
-    scope: 'https://www.googleapis.com/auth/datastore',
+    scope: 'https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/identitytoolkit',
     aud: 'https://oauth2.googleapis.com/token',
     iat: now,
     exp: now + 3600,
@@ -257,6 +271,7 @@ async function getGoogleAccessToken(serviceAccount) {
       grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
       assertion,
     }),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!tokenRes.ok) {
     throw new Error(`Failed to mint Google OAuth token (${tokenRes.status})`);
@@ -298,6 +313,7 @@ async function writeFirestoreDoc(cfg, collection, docId, record) {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(toFirestoreFields(record)),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) {
     const errText = await res.text();
@@ -306,15 +322,112 @@ async function writeFirestoreDoc(cfg, collection, docId, record) {
   return true;
 }
 
+async function createFirestoreDocIfAbsent(cfg, collection, docId, record) {
+  if (!cfg.firebaseProjectId || !cfg.serviceAccount) return true;
+  const accessToken = await getGoogleAccessToken(cfg.serviceAccount);
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(cfg.firebaseProjectId)}/databases/(default)/documents/${encodeURIComponent(collection)}?documentId=${encodeURIComponent(docId)}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(toFirestoreFields(record)),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  });
+  if (res.status === 409) return false;
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Firestore atomic create failed (${res.status}): ${errText}`);
+  }
+  return true;
+}
+
+async function deleteFirestoreDoc(cfg, collection, docId) {
+  if (!cfg.firebaseProjectId || !cfg.serviceAccount) return;
+  const accessToken = await getGoogleAccessToken(cfg.serviceAccount);
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(cfg.firebaseProjectId)}/databases/(default)/documents/${encodeURIComponent(collection)}/${encodeURIComponent(docId)}`;
+  await fetch(url, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  }).catch(() => {});
+}
+
 async function readFirestoreAdminDoc(cfg, collection, docId) {
   if (!cfg.firebaseProjectId || !cfg.serviceAccount) return null;
   const accessToken = await getGoogleAccessToken(cfg.serviceAccount);
   const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(cfg.firebaseProjectId)}/databases/(default)/documents/${encodeURIComponent(collection)}/${encodeURIComponent(docId)}`;
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) return null;
   return fromFirestoreDoc(await res.json());
+}
+
+async function listFirestoreDocs(cfg, collection, pageSize = 50) {
+  if (!cfg.firebaseProjectId || !cfg.serviceAccount) return [];
+  const accessToken = await getGoogleAccessToken(cfg.serviceAccount);
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(cfg.firebaseProjectId)}/databases/(default)/documents/${encodeURIComponent(collection)}?pageSize=${Math.min(100, Math.max(1, pageSize))}`;
+  const res = await fetch(url, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  });
+  if (!res.ok) return [];
+  const data = await res.json().catch(() => ({}));
+  return (data.documents || [])
+    .map((doc) => fromFirestoreDoc(doc))
+    .filter(Boolean);
+}
+
+async function lookupFirebaseUserByEmail(cfg, email) {
+  if (!cfg.firebaseProjectId || !cfg.serviceAccount) return null;
+  const accessToken = await getGoogleAccessToken(cfg.serviceAccount);
+  const url = `https://identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(cfg.firebaseProjectId)}/accounts:lookup`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ email: [email] }),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  });
+  if (!res.ok) return null;
+  const data = await res.json().catch(() => ({}));
+  const u = data?.users?.[0];
+  return u?.localId ? { uid: u.localId, email: u.email || email } : null;
+}
+
+async function createFirebaseUserWithEmail(cfg, email, password) {
+  if (!cfg.firebaseProjectId || !cfg.serviceAccount) {
+    throw new HttpError(503, 'FIREBASE_SERVICE_ACCOUNT_JSON is required to create accounts.');
+  }
+  const accessToken = await getGoogleAccessToken(cfg.serviceAccount);
+  const url = `https://identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(cfg.firebaseProjectId)}/accounts`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ email, password, emailVerified: true }),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.localId) {
+    throw new HttpError(400, data?.error?.message || `Could not create user (${res.status}).`);
+  }
+  return { uid: data.localId, email: data.email || email };
+}
+
+function sha256Hex(value) {
+  return crypto.createHash('sha256').update(String(value || '')).digest('hex');
+}
+
+function normalizePassCode(raw) {
+  return String(raw || '').trim().toUpperCase();
 }
 
 async function readFirestoreLicense(cfg, uid, bearerToken) {
@@ -322,6 +435,7 @@ async function readFirestoreLicense(cfg, uid, bearerToken) {
   const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(cfg.firebaseProjectId)}/databases/(default)/documents/licenses/${encodeURIComponent(uid)}`;
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${bearerToken}` },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) return null;
   const json = await res.json();
@@ -344,7 +458,7 @@ function setSecurityHeaders(res, isApi = false) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), browsing-topics=()');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), browsing-topics=(), payment=(self "https://checkout.razorpay.com")');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   if (isApi) {
     res.setHeader('Cache-Control', 'private, no-store, max-age=0');
@@ -413,18 +527,85 @@ export function createStoreHandler(configOverrides = {}) {
     return { ...fbUser, mode: 'firebase', token };
   }
 
+  async function authorizeAdminRequest(req) {
+    const providedSecret = String(req.headers['x-admin-secret'] || '').trim();
+    if (cfg.adminPassSecret.length >= 8 && providedSecret) {
+      if (timingSafeHexEqual(sha256Hex(providedSecret), sha256Hex(cfg.adminPassSecret))) {
+        return { ok: true, method: 'secret', user: null };
+      }
+      return { ok: false, method: null, user: null, invalidSecret: true };
+    }
+    const user = await authenticateRequest(req);
+    if (
+      user &&
+      (user.emailVerified || (cfg.sandboxMode && user.mode === 'sandbox')) &&
+      cfg.adminEmails.has(String(user.email || '').toLowerCase())
+    ) {
+      return { ok: true, method: 'verified_email', user };
+    }
+    return { ok: false, method: null, user, invalidSecret: false };
+  }
+
   async function getLicenseForUser(user) {
     if (!user) return null;
+    let found = null;
     if (user.mode === 'firebase' && cfg.firebaseProjectId) {
       const remote = await readFirestoreLicense(cfg, user.uid, user.token);
-      if (remote) return remote;
-      if (cfg.serviceAccount) {
+      if (remote) found = remote;
+      else if (cfg.serviceAccount) {
         const adminRemote = await readFirestoreAdminDoc(cfg, 'licenses', user.uid);
-        if (adminRemote) return adminRemote;
+        if (adminRemote) found = adminRemote;
       }
+    } else {
+      const store = loadStore(cfg.storeFile);
+      found = store.licenses[user.uid] || null;
     }
-    const store = loadStore(cfg.storeFile);
-    return store.licenses[user.uid] || null;
+
+    if (isLicenseActive(found)) return found;
+
+    const normEmail = String(user.email || '').trim().toLowerCase();
+    if (!normEmail) return found;
+    const emailHash = sha256Hex(normEmail);
+    const useFirestore = Boolean(cfg.serviceAccount && cfg.firebaseProjectId);
+    const pending = useFirestore
+      ? await readFirestoreAdminDoc(cfg, 'pendingGrants', emailHash)
+      : loadStore(cfg.storeFile).pendingGrants[emailHash];
+    if (pending && pending.status === 'pending') {
+      const promoted = await activateLicense({
+        uid: user.uid,
+        email: normEmail,
+        planId: pending.planId || 'personal',
+        provider: pending.provider || 'admin_grant',
+        orderId: pending.orderId || `grant_${emailHash.slice(0, 12)}`,
+        paymentId: pending.code || `grant_${emailHash.slice(0, 12)}`,
+        durationDays: pending.durationDays,
+        maxDevices: pending.maxDevices,
+        planName: pending.planName,
+        preferredLicenseKey: pending.licenseKey || undefined,
+      });
+      if (useFirestore) {
+        await deleteFirestoreDoc(cfg, 'pendingGrants', emailHash);
+      } else {
+        const store = loadStore(cfg.storeFile);
+        delete store.pendingGrants[emailHash];
+        saveStore(cfg.storeFile, store);
+      }
+      return promoted;
+    }
+
+    return found;
+  }
+
+  const activationQueue = new Map();
+
+  function withActivationLock(key, fn) {
+    const prev = activationQueue.get(key) || Promise.resolve();
+    const run = prev.catch(() => {}).then(fn);
+    const tracked = run.finally(() => {
+      if (activationQueue.get(key) === tracked) activationQueue.delete(key);
+    });
+    activationQueue.set(key, tracked);
+    return tracked;
   }
 
   async function razorpayRequest(method, apiPath, bodyObj = null) {
@@ -436,12 +617,24 @@ export function createStoreHandler(configOverrides = {}) {
         ...(bodyObj ? { 'Content-Type': 'application/json' } : {}),
       },
       ...(bodyObj ? { body: JSON.stringify(bodyObj) } : {}),
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
     const data = await res.json().catch(() => ({}));
     return { ok: res.ok, status: res.status, data };
   }
 
-  async function activateLicense({ uid, email, planId, provider, orderId, paymentId }) {
+  async function activateLicense({
+    uid,
+    email,
+    planId,
+    provider,
+    orderId,
+    paymentId,
+    durationDays,
+    maxDevices,
+    planName,
+    preferredLicenseKey,
+  }) {
     if (!VALID_UID_RE.test(String(uid || ''))) {
       throw new HttpError(400, 'Invalid account identifier.');
     }
@@ -449,70 +642,90 @@ export function createStoreHandler(configOverrides = {}) {
       throw new HttpError(503, 'FIREBASE_SERVICE_ACCOUNT_JSON is required in production to persist licenses.');
     }
 
-    const plan = PLANS[planId] || PLANS.personal;
-    const store = loadStore(cfg.storeFile);
+    const lockKey = orderId ? `ord:${orderId}` : `uid:${uid}`;
+    return withActivationLock(lockKey, async () => {
+      const plan = PLANS[planId] || PLANS.personal;
+      const effectiveDays = Math.min(3650, Math.max(1, Math.trunc(Number(durationDays) || plan.durationDays)));
+      const effectiveMaxDevices = Math.min(10, Math.max(1, Math.trunc(Number(maxDevices) || plan.maxDevices)));
+      const effectivePlanName = String(planName || plan.name).trim().slice(0, 80) || plan.name;
+      const useFirestore = Boolean(cfg.serviceAccount && cfg.firebaseProjectId);
+      const store = loadStore(cfg.storeFile);
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      let acquiredFirestoreOrderLock = false;
 
-    if (orderId) {
-      const existingOrder = (cfg.serviceAccount && cfg.firebaseProjectId)
-        ? await readFirestoreAdminDoc(cfg, 'processedOrders', orderId)
-        : store.processedOrders[orderId];
-      if (existingOrder) {
-        if (existingOrder.uid && existingOrder.uid !== uid) {
-          throw new HttpError(409, 'This payment order is already linked to a different account.');
-        }
-        const curLic = (cfg.serviceAccount && cfg.firebaseProjectId)
-          ? await readFirestoreAdminDoc(cfg, 'licenses', uid)
-          : store.licenses[uid];
-        if (curLic) return curLic;
-      }
-    }
-
-    const existing = (cfg.serviceAccount && cfg.firebaseProjectId)
-      ? await readFirestoreAdminDoc(cfg, 'licenses', uid)
-      : store.licenses[uid];
-    const nowMs = Date.now();
-    const prevExpMs = existing?.expiresAt ? Date.parse(existing.expiresAt) : 0;
-    const baseMs = Number.isFinite(prevExpMs) && prevExpMs > nowMs ? prevExpMs : nowMs;
-    const expiresAt = new Date(baseMs + plan.durationDays * 86400 * 1000).toISOString();
-    const nowIso = new Date(nowMs).toISOString();
-
-    const record = {
-      uid,
-      email: email || existing?.email || '',
-      planId: plan.id,
-      planName: plan.name,
-      status: 'active',
-      licensed: true,
-      maxDevices: plan.maxDevices,
-      licenseKey: existing?.licenseKey || generateLicenseKey(),
-      provider,
-      orderId: orderId || '',
-      paymentId: paymentId || '',
-      expiresAt,
-      updatedAt: nowIso,
-      purchasedAt: existing?.purchasedAt || nowIso,
-    };
-
-    if (cfg.serviceAccount && cfg.firebaseProjectId) {
-      await writeFirestoreDoc(cfg, 'licenses', uid, record);
       if (orderId) {
-        await writeFirestoreDoc(cfg, 'processedOrders', orderId, {
-          uid,
-          orderId,
-          paymentId: paymentId || '',
-          planId: plan.id,
-          amountInr: plan.priceInr,
-          activatedAt: nowIso,
-        });
+        if (useFirestore) {
+          acquiredFirestoreOrderLock = await createFirestoreDocIfAbsent(cfg, 'processedOrders', orderId, {
+            uid,
+            orderId,
+            paymentId: paymentId || '',
+            planId: plan.id,
+            amountInr: plan.priceInr,
+            activatedAt: nowIso,
+          });
+          if (!acquiredFirestoreOrderLock) {
+            const existingOrder = await readFirestoreAdminDoc(cfg, 'processedOrders', orderId);
+            if (existingOrder?.uid && existingOrder.uid !== uid) {
+              throw new HttpError(409, 'This payment order is already linked to a different account.');
+            }
+            const curLic = await readFirestoreAdminDoc(cfg, 'licenses', uid);
+            if (curLic) return curLic;
+          }
+        } else {
+          const existingOrder = store.processedOrders[orderId];
+          if (existingOrder) {
+            if (existingOrder.uid && existingOrder.uid !== uid) {
+              throw new HttpError(409, 'This payment order is already linked to a different account.');
+            }
+            const curLic = store.licenses[uid];
+            if (curLic) return curLic;
+          }
+        }
       }
-    }
 
-    if (!cfg.isVercel || cfg.sandboxMode) {
-      store.licenses[uid] = record;
-      if (orderId) store.processedOrders[orderId] = record;
-      saveStore(cfg.storeFile, store);
-    }
-    return record;
+      const existing = useFirestore
+        ? await readFirestoreAdminDoc(cfg, 'licenses', uid)
+        : store.licenses[uid];
+      const prevExpMs = existing?.expiresAt ? Date.parse(existing.expiresAt) : 0;
+      const baseMs = Number.isFinite(prevExpMs) && prevExpMs > nowMs ? prevExpMs : nowMs;
+      const expiresAt = new Date(baseMs + effectiveDays * 86400 * 1000).toISOString();
+
+      const record = {
+        uid,
+        email: email || existing?.email || '',
+        planId: plan.id,
+        planName: effectivePlanName,
+        status: 'active',
+        licensed: true,
+        maxDevices: effectiveMaxDevices,
+        licenseKey: preferredLicenseKey || existing?.licenseKey || generateLicenseKey(),
+        provider,
+        orderId: orderId || '',
+        paymentId: paymentId || '',
+        expiresAt,
+        updatedAt: nowIso,
+        purchasedAt: existing?.purchasedAt || nowIso,
+      };
+
+      if (useFirestore) {
+        try {
+          await writeFirestoreDoc(cfg, 'licenses', uid, record);
+        } catch (err) {
+          if (acquiredFirestoreOrderLock && orderId) {
+            await deleteFirestoreDoc(cfg, 'processedOrders', orderId);
+          }
+          throw err;
+        }
+      }
+
+      if (!cfg.isVercel || cfg.sandboxMode) {
+        store.licenses[uid] = record;
+        if (orderId) store.processedOrders[orderId] = record;
+        saveStore(cfg.storeFile, store);
+      }
+      return record;
+    });
   }
 
   const RELEASE_ARTIFACTS = [
@@ -746,6 +959,17 @@ export function createStoreHandler(configOverrides = {}) {
   }
 
   return async function handler(req, res) {
+    const rawUrlPath = String(req.url || '/').split('?')[0].split('#')[0];
+    let decodedRawPath = rawUrlPath;
+    try {
+      decodedRawPath = decodeURIComponent(rawUrlPath);
+    } catch {
+      return sendJson(res, 400, { error: 'Malformed request path.' });
+    }
+    if (/(^|[\\/])\.\.([\\/]|$)/.test(rawUrlPath) || /(^|[\\/])\.\.([\\/]|$)/.test(decodedRawPath)) {
+      setSecurityHeaders(res, false);
+      return sendJson(res, 403, { error: 'Forbidden' });
+    }
     const reqHost = req.headers['x-forwarded-host'] || req.headers.host || '127.0.0.1';
     const url = new URL(req.url || '/', `https://${reqHost}`);
     const pathname = url.pathname;
@@ -762,7 +986,7 @@ export function createStoreHandler(configOverrides = {}) {
       res.setHeader('Access-Control-Allow-Origin', reqOrigin);
       res.setHeader('Vary', 'Origin');
     }
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Admin-Secret');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
 
     if (req.method === 'OPTIONS') {
@@ -802,8 +1026,8 @@ export function createStoreHandler(configOverrides = {}) {
         const body = parseJsonSafe(raw);
         const email = String(body?.email || '').trim().toLowerCase();
         const password = String(body?.password || '');
-        if (!email.includes('@') || password.length < 6) {
-          return sendJson(res, 400, { error: 'Valid email and password (6+ chars) required.' });
+        if (!VALID_EMAIL_RE.test(email) || email.length > 254 || password.length < 6 || password.length > 128) {
+          return sendJson(res, 400, { error: 'Valid email and password (6–128 chars) required.' });
         }
         const store = loadStore(cfg.storeFile);
         if (store.users[email]) {
@@ -833,6 +1057,9 @@ export function createStoreHandler(configOverrides = {}) {
         const body = parseJsonSafe(raw);
         const email = String(body?.email || '').trim().toLowerCase();
         const password = String(body?.password || '');
+        if (!VALID_EMAIL_RE.test(email) || email.length > 254 || !password || password.length > 128) {
+          return sendJson(res, 400, { error: 'Valid email and password required.' });
+        }
         const store = loadStore(cfg.storeFile);
         const user = store.users[email];
         if (!user || !verifyPassword(password, user.passwordHash)) {
@@ -865,6 +1092,271 @@ export function createStoreHandler(configOverrides = {}) {
           licensed: active,
           license: lic,
         });
+      }
+
+      if (pathname === '/api/pass/redeem' && req.method === 'POST') {
+        const user = await authenticateRequest(req);
+        if (!user) return sendJson(res, 401, { error: 'Sign in required before redeeming a pass key.' });
+        const body = parseJsonSafe(await readRawBody(req));
+        const code = normalizePassCode(body?.code);
+        if (!VALID_PASS_KEY_RE.test(code)) {
+          return sendJson(res, 400, { error: 'Enter a valid pass key (format: BI-XXXX-XXXX-XXXX-XXXX).' });
+        }
+        const useFirestore = Boolean(cfg.serviceAccount && cfg.firebaseProjectId);
+        if (!useFirestore && !cfg.sandboxMode) {
+          return sendJson(res, 503, { error: 'FIREBASE_SERVICE_ACCOUNT_JSON is required to redeem pass keys.' });
+        }
+
+        const lic = await withActivationLock(`pass:${code}`, async () => {
+          const passDoc = useFirestore
+            ? await readFirestoreAdminDoc(cfg, 'passCodes', code)
+            : loadStore(cfg.storeFile).passCodes[code];
+          if (!passDoc) {
+            throw new HttpError(404, 'Pass key not found.');
+          }
+          if (passDoc.status !== 'unused') {
+            throw new HttpError(409, `This pass key is already ${passDoc.status || 'used'}.`);
+          }
+          const orderId = `redeem_${code}`;
+          const rec = await activateLicense({
+            uid: user.uid,
+            email: user.email,
+            planId: passDoc.planId || 'personal',
+            provider: 'pass_code',
+            orderId,
+            paymentId: code,
+            durationDays: passDoc.durationDays,
+            maxDevices: passDoc.maxDevices,
+            planName: passDoc.planName || PLANS.personal.name,
+            preferredLicenseKey: code,
+          });
+          const updatedPass = {
+            ...passDoc,
+            code,
+            status: 'redeemed',
+            redeemedByUid: user.uid,
+            redeemedByEmail: user.email || '',
+            redeemedAt: new Date().toISOString(),
+          };
+          if (useFirestore) {
+            await writeFirestoreDoc(cfg, 'passCodes', code, updatedPass);
+          } else {
+            const store = loadStore(cfg.storeFile);
+            store.passCodes[code] = updatedPass;
+            saveStore(cfg.storeFile, store);
+          }
+          return rec;
+        });
+
+        return sendJson(res, 200, { licensed: true, license: lic });
+      }
+
+      if (pathname === '/api/admin/session' && req.method === 'GET') {
+        const authz = await authorizeAdminRequest(req);
+        return sendJson(res, 200, {
+          authorized: authz.ok,
+          method: authz.method,
+          adminConfigured: Boolean(cfg.adminPassSecret.length >= 8 || cfg.adminEmails.size > 0),
+          secretConfigured: cfg.adminPassSecret.length >= 8,
+          firestoreAdminConfigured: Boolean(cfg.serviceAccount && cfg.firebaseProjectId),
+          projectId: cfg.firebaseProjectId || (cfg.sandboxMode ? 'local-sandbox' : ''),
+          email: authz.user?.email || '',
+        });
+      }
+
+      if (pathname === '/api/admin/pass/list' && req.method === 'GET') {
+        const authz = await authorizeAdminRequest(req);
+        if (!authz.ok) {
+          return sendJson(res, authz.invalidSecret ? 403 : 401, { error: 'Admin authorization required.' });
+        }
+        const useFirestore = Boolean(cfg.serviceAccount && cfg.firebaseProjectId);
+        const items = useFirestore
+          ? await listFirestoreDocs(cfg, 'passCodes', 60)
+          : Object.values(loadStore(cfg.storeFile).passCodes || {});
+        items.sort((a, b) => Date.parse(b.createdAt || '') - Date.parse(a.createdAt || ''));
+        return sendJson(res, 200, { passes: items.slice(0, 50) });
+      }
+
+      if (pathname === '/api/admin/pass/generate' && req.method === 'POST') {
+        const authz = await authorizeAdminRequest(req);
+        if (!authz.ok) {
+          return sendJson(res, authz.invalidSecret ? 403 : 401, { error: 'Admin authorization required.' });
+        }
+        const useFirestore = Boolean(cfg.serviceAccount && cfg.firebaseProjectId);
+        if (!useFirestore && !cfg.sandboxMode) {
+          return sendJson(res, 503, { error: 'FIREBASE_SERVICE_ACCOUNT_JSON is required to store generated passes.' });
+        }
+        const body = parseJsonSafe(await readRawBody(req)) || {};
+        const count = Math.min(10, Math.max(1, Math.trunc(Number(body.count) || 1)));
+        const durationDays = Math.min(3650, Math.max(1, Math.trunc(Number(body.durationDays) || PLANS.personal.durationDays)));
+        const maxDevices = Math.min(10, Math.max(1, Math.trunc(Number(body.maxDevices) || PLANS.personal.maxDevices)));
+        const planName = String(body.planName || PLANS.personal.name).trim().slice(0, 80) || PLANS.personal.name;
+        const note = String(body.note || '').trim().slice(0, 140);
+        const createdAt = new Date().toISOString();
+        const createdBy = authz.user?.email || 'admin-secret';
+        const store = useFirestore ? null : loadStore(cfg.storeFile);
+        const records = [];
+
+        for (let i = 0; i < count; i++) {
+          const code = generateLicenseKey();
+          const record = {
+            code,
+            status: 'unused',
+            planId: 'personal',
+            planName,
+            durationDays,
+            maxDevices,
+            note,
+            createdBy,
+            createdAt,
+          };
+          if (useFirestore) {
+            await writeFirestoreDoc(cfg, 'passCodes', code, record);
+          } else {
+            store.passCodes[code] = record;
+          }
+          records.push(record);
+        }
+        if (store) saveStore(cfg.storeFile, store);
+
+        const origin = requestOrigin(req) || cfg.appOrigin;
+        return sendJson(res, 201, {
+          codes: records.map((r) => r.code),
+          records: records.map((r) => ({ ...r, redeemUrl: `${origin}/?redeem=${encodeURIComponent(r.code)}` })),
+        });
+      }
+
+      if (pathname === '/api/admin/pass/grant' && req.method === 'POST') {
+        const authz = await authorizeAdminRequest(req);
+        if (!authz.ok) {
+          return sendJson(res, authz.invalidSecret ? 403 : 401, { error: 'Admin authorization required.' });
+        }
+        const useFirestore = Boolean(cfg.serviceAccount && cfg.firebaseProjectId);
+        if (!useFirestore && !cfg.sandboxMode) {
+          return sendJson(res, 503, { error: 'FIREBASE_SERVICE_ACCOUNT_JSON is required to grant passes.' });
+        }
+        const body = parseJsonSafe(await readRawBody(req)) || {};
+        const email = String(body.email || '').trim().toLowerCase();
+        const password = String(body.password || '');
+        if (!VALID_EMAIL_RE.test(email) || email.length > 254) {
+          return sendJson(res, 400, { error: 'Enter a valid target account email.' });
+        }
+        if (password && (password.length < 6 || password.length > 128)) {
+          return sendJson(res, 400, { error: 'Password must be 6–128 characters if provided.' });
+        }
+        const durationDays = Math.min(3650, Math.max(1, Math.trunc(Number(body.durationDays) || PLANS.personal.durationDays)));
+        const maxDevices = Math.min(10, Math.max(1, Math.trunc(Number(body.maxDevices) || PLANS.personal.maxDevices)));
+        const planName = String(body.planName || PLANS.personal.name).trim().slice(0, 80) || PLANS.personal.name;
+
+        let targetUser = null;
+        let createdAccount = false;
+        if (useFirestore) {
+          targetUser = await lookupFirebaseUserByEmail(cfg, email);
+          if (!targetUser && password) {
+            targetUser = await createFirebaseUserWithEmail(cfg, email, password);
+            createdAccount = true;
+          }
+        } else {
+          const store = loadStore(cfg.storeFile);
+          if (store.users[email]) {
+            targetUser = { uid: store.users[email].uid, email };
+          } else if (password) {
+            const uid = `usr_${crypto.randomBytes(8).toString('hex')}`;
+            store.users[email] = {
+              uid,
+              email,
+              passwordHash: hashPassword(password),
+              createdAt: new Date().toISOString(),
+            };
+            saveStore(cfg.storeFile, store);
+            targetUser = { uid, email };
+            createdAccount = true;
+          }
+        }
+
+        if (targetUser?.uid) {
+          const rec = await activateLicense({
+            uid: targetUser.uid,
+            email: targetUser.email,
+            planId: 'personal',
+            provider: 'admin_grant',
+            orderId: `grant_${crypto.randomBytes(6).toString('hex')}`,
+            paymentId: authz.user?.email || 'admin-secret',
+            durationDays,
+            maxDevices,
+            planName,
+          });
+          return sendJson(res, 200, {
+            status: 'active',
+            createdAccount,
+            uid: targetUser.uid,
+            email: targetUser.email,
+            license: rec,
+          });
+        }
+
+        const emailHash = sha256Hex(email);
+        const pendingRecord = {
+          status: 'pending',
+          email,
+          planId: 'personal',
+          planName,
+          durationDays,
+          maxDevices,
+          licenseKey: generateLicenseKey(),
+          provider: 'admin_grant',
+          orderId: `grant_${crypto.randomBytes(6).toString('hex')}`,
+          createdBy: authz.user?.email || 'admin-secret',
+          createdAt: new Date().toISOString(),
+        };
+        if (useFirestore) {
+          await writeFirestoreDoc(cfg, 'pendingGrants', emailHash, pendingRecord);
+        } else {
+          const store = loadStore(cfg.storeFile);
+          store.pendingGrants[emailHash] = pendingRecord;
+          saveStore(cfg.storeFile, store);
+        }
+        return sendJson(res, 200, {
+          status: 'pending',
+          createdAccount: false,
+          email,
+          licenseKey: pendingRecord.licenseKey,
+          durationDays,
+          message: `Account ${email} has not signed up in ${cfg.firebaseProjectId || 'the store'} yet. Pending pass queued — it will unlock automatically on first web sign-in (or provide an initial password above to create the account immediately).`,
+        });
+      }
+
+      if (pathname === '/api/admin/pass/revoke' && req.method === 'POST') {
+        const authz = await authorizeAdminRequest(req);
+        if (!authz.ok) {
+          return sendJson(res, authz.invalidSecret ? 403 : 401, { error: 'Admin authorization required.' });
+        }
+        const body = parseJsonSafe(await readRawBody(req)) || {};
+        const code = normalizePassCode(body.code);
+        if (!VALID_PASS_KEY_RE.test(code)) {
+          return sendJson(res, 400, { error: 'Valid pass key required.' });
+        }
+        const useFirestore = Boolean(cfg.serviceAccount && cfg.firebaseProjectId);
+        const passDoc = useFirestore
+          ? await readFirestoreAdminDoc(cfg, 'passCodes', code)
+          : loadStore(cfg.storeFile).passCodes[code];
+        if (!passDoc) {
+          return sendJson(res, 404, { error: 'Pass key not found.' });
+        }
+        const updated = {
+          ...passDoc,
+          code,
+          status: 'revoked',
+          revokedAt: new Date().toISOString(),
+        };
+        if (useFirestore) {
+          await writeFirestoreDoc(cfg, 'passCodes', code, updated);
+        } else {
+          const store = loadStore(cfg.storeFile);
+          store.passCodes[code] = updated;
+          saveStore(cfg.storeFile, store);
+        }
+        return sendJson(res, 200, { revoked: true, record: updated });
       }
 
       if (pathname === '/api/updates/latest' && req.method === 'GET') {
@@ -1038,6 +1530,7 @@ export function createStoreHandler(configOverrides = {}) {
               'Content-Type': 'application/x-www-form-urlencoded',
             },
             body: params,
+            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
           });
           const session = await stripeRes.json();
           if (!stripeRes.ok) return sendJson(res, 502, { error: session?.error?.message || 'Stripe session error' });
@@ -1144,6 +1637,7 @@ export function createStoreHandler(configOverrides = {}) {
           const sessionId = String(body?.sessionId || '');
           const sRes = await fetch(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, {
             headers: { Authorization: `Bearer ${cfg.stripeSecretKey}` },
+            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
           });
           const session = await sRes.json();
           if (!sRes.ok || session?.payment_status !== 'paid') {
@@ -1195,18 +1689,29 @@ export function createStoreHandler(configOverrides = {}) {
           const uid = payment?.notes?.uid || order?.notes?.uid;
           const plan = PLANS[payment?.notes?.planId || order?.notes?.planId] || PLANS.personal;
           const minPaise = plan.priceInr * 100;
+          const paidCurrency = String(payment?.currency || order?.currency || 'INR').toUpperCase();
+          const paidAmount = Number(
+            payment?.amount ?? order?.amount_paid ?? (order?.status === 'paid' ? order?.amount : 0) ?? 0
+          );
+          const resolvedOrderId = payment?.order_id || order?.id || '';
+          const resolvedPaymentId = payment?.id || '';
+          const isPaidState = payment
+            ? (!payment.status || payment.status === 'captured')
+            : order?.status === 'paid';
           if (
             uid &&
-            String(payment?.currency || 'INR').toUpperCase() === 'INR' &&
-            Number(payment?.amount || 0) >= minPaise
+            isPaidState &&
+            paidCurrency === 'INR' &&
+            paidAmount >= minPaise &&
+            resolvedOrderId
           ) {
             await activateLicense({
               uid,
               email: payment?.notes?.email || order?.notes?.email || '',
               planId: plan.id,
               provider: 'razorpay',
-              orderId: payment.order_id || order?.id,
-              paymentId: payment.id,
+              orderId: resolvedOrderId,
+              paymentId: resolvedPaymentId,
             });
           }
         }
@@ -1243,7 +1748,11 @@ export function createStoreHandler(configOverrides = {}) {
       if (req.method === 'GET' && fs.existsSync(distDir)) {
         const cleanRel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
         const target = path.resolve(distDir, cleanRel);
-        const filePath = target.startsWith(distDir) && fs.existsSync(target) && fs.statSync(target).isFile()
+        const isInsideDist = target === distDir || target.startsWith(distDir + path.sep);
+        if (!isInsideDist) {
+          return sendJson(res, 403, { error: 'Forbidden' });
+        }
+        const filePath = fs.existsSync(target) && fs.statSync(target).isFile()
           ? target
           : path.join(distDir, 'index.html');
         const ext = path.extname(filePath);
@@ -1257,6 +1766,7 @@ export function createStoreHandler(configOverrides = {}) {
           '.webp': 'image/webp',
           '.woff2': 'font/woff2',
           '.json': 'application/json',
+          '.txt': 'text/plain; charset=utf-8',
         }[ext] || 'application/octet-stream';
         setSecurityHeaders(res, false);
         res.writeHead(200, { 'Content-Type': mime });

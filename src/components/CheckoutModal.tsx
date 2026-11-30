@@ -16,6 +16,7 @@ interface CheckoutModalProps {
   health: HealthStatus | null;
   onClose: () => void;
   onActivated: (license: LicenseRecord) => void;
+  onNavigatePolicy?: (path: string) => void;
 }
 
 type ProviderOption = 'razorpay' | 'stripe' | 'sandbox';
@@ -26,6 +27,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   health,
   onClose,
   onActivated,
+  onNavigatePolicy,
 }) => {
   const defaultProvider: ProviderOption = health?.razorpayConfigured
     ? 'razorpay'
@@ -174,35 +176,44 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
         <div className="field">
           <label>Payment gateway</label>
-          <div className="gateway-grid">
-            <button
-              type="button"
-              className={`gateway-opt ${provider === 'razorpay' ? 'gateway-opt-active' : ''}`}
-              onClick={() => setProvider('razorpay')}
-              disabled={!health?.razorpayConfigured}
-            >
-              <div style={{ fontSize: 13, fontWeight: 700, letterSpacing: '0.08em' }}>RAZORPAY</div>
-              <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                {health?.razorpayConfigured ? `UPI, Cards & NetBanking (₹${plan.priceInr}/yr)` : 'Add RAZORPAY_KEY_ID & SECRET'}
-              </div>
-            </button>
-            <button
-              type="button"
-              className={`gateway-opt ${provider === 'stripe' ? 'gateway-opt-active' : ''}`}
-              onClick={() => setProvider('stripe')}
-              disabled={!health?.stripeConfigured}
-            >
-              <div style={{ fontSize: 13, fontWeight: 700, letterSpacing: '0.08em' }}>STRIPE</div>
-              <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                {health?.stripeConfigured ? `Global Cards ($${plan.priceUsd}/yr)` : 'Optional global fallback'}
-              </div>
-            </button>
+          <div
+            className={`gateway-grid ${
+              !health?.stripeConfigured && (!health || health.razorpayConfigured) ? 'gateway-grid--single' : ''
+            }`}
+          >
+            {(!health || health.razorpayConfigured) && (
+              <button
+                type="button"
+                className={`gateway-opt ${provider === 'razorpay' ? 'gateway-opt-active' : ''}`}
+                onClick={() => setProvider('razorpay')}
+                disabled={busy || Boolean(health && !health.razorpayConfigured)}
+              >
+                <div style={{ fontSize: 13, fontWeight: 700, letterSpacing: '0.08em' }}>RAZORPAY CHECKOUT</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                  UPI, RuPay / Visa / Mastercard &amp; NetBanking (₹{plan.priceInr}/yr)
+                </div>
+              </button>
+            )}
+            {health?.stripeConfigured && (
+              <button
+                type="button"
+                className={`gateway-opt ${provider === 'stripe' ? 'gateway-opt-active' : ''}`}
+                onClick={() => setProvider('stripe')}
+                disabled={busy}
+              >
+                <div style={{ fontSize: 13, fontWeight: 700, letterSpacing: '0.08em' }}>STRIPE</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                  Global Cards (${plan.priceUsd}/yr)
+                </div>
+              </button>
+            )}
           </div>
           {health?.sandboxMode && !health.razorpayConfigured && !health.stripeConfigured && (
             <button
               type="button"
               className={`gateway-opt ${provider === 'sandbox' ? 'gateway-opt-active' : ''}`}
               onClick={() => setProvider('sandbox')}
+              disabled={busy}
               style={{ width: '100%' }}
             >
               <div style={{ fontSize: 13, fontWeight: 700, letterSpacing: '0.08em' }}>LOCAL DEV SANDBOX</div>
@@ -213,10 +224,53 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           )}
           {health && !health.razorpayConfigured && !health.stripeConfigured && !health.sandboxMode && (
             <div className="alert alert-error" style={{ marginTop: 10, marginBottom: 0 }}>
-              Payment gateway not yet configured. Add <code>RAZORPAY_KEY_ID</code>, <code>RAZORPAY_KEY_SECRET</code>, and <code>FIREBASE_SERVICE_ACCOUNT_JSON</code> in Vercel Environment Variables.
+              Payment gateway is temporarily unavailable. Contact support or retry shortly.
             </div>
           )}
         </div>
+
+        <p className="checkout-legal-note">
+          One-time ₹{plan.priceInr} INR annual payment · No auto-debit ·{' '}
+          <a
+            href="/terms"
+            onClick={(e) => {
+              e.preventDefault();
+              if (!busy) {
+                onClose();
+                onNavigatePolicy?.('/terms');
+              }
+            }}
+          >
+            Terms
+          </a>
+          ,{' '}
+          <a
+            href="/refund-policy"
+            onClick={(e) => {
+              e.preventDefault();
+              if (!busy) {
+                onClose();
+                onNavigatePolicy?.('/refund-policy');
+              }
+            }}
+          >
+            Refund Policy
+          </a>
+          {' & '}
+          <a
+            href="/privacy"
+            onClick={(e) => {
+              e.preventDefault();
+              if (!busy) {
+                onClose();
+                onNavigatePolicy?.('/privacy');
+              }
+            }}
+          >
+            Privacy Policy
+          </a>
+          .
+        </p>
 
         {error && (
           <div className="alert alert-error" role="alert">

@@ -1,4 +1,5 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app';
+import { getAnalytics, isSupported as isAnalyticsSupported, type Analytics } from 'firebase/analytics';
 import {
   getAuth,
   onAuthStateChanged,
@@ -36,10 +37,20 @@ export const isFirebaseConfigured = Boolean(
 
 let fbApp: FirebaseApp | null = null;
 let fbAuth: Auth | null = null;
+export let fbAnalytics: Analytics | null = null;
 
 if (isFirebaseConfigured) {
   fbApp = initializeApp(firebaseConfig);
   fbAuth = getAuth(fbApp);
+  if (firebaseConfig.measurementId && typeof window !== 'undefined') {
+    isAnalyticsSupported()
+      .then((supported) => {
+        if (supported && fbApp) {
+          fbAnalytics = getAnalytics(fbApp);
+        }
+      })
+      .catch(() => {});
+  }
 }
 
 const listeners = new Set<(session: AuthSession | null) => void>();

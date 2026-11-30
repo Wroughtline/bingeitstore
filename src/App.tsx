@@ -4,6 +4,13 @@ import { CaptureShowcase } from './components/CaptureShowcase';
 import { CheckoutModal } from './components/CheckoutModal';
 import { DownloadsPanel } from './components/DownloadsPanel';
 import { BrandMark, PlatformIcon } from './components/Icons';
+import {
+  LEGAL_ROUTES,
+  LegalPageView,
+  normalizeAppRoute,
+  type LegalRoute,
+} from './components/LegalPages';
+import { PassGeneratorPage } from './components/PassGeneratorPage';
 import { PricingSection } from './components/PricingSection';
 import { RolodexHero } from './components/RolodexHero';
 import { ScrollVortex } from './components/ScrollVortex';
@@ -12,6 +19,7 @@ import {
   fetchDownloads,
   fetchHealth,
   fetchLicenseStatus,
+  redeemPassCode,
   verifyCheckoutPayment,
   type DownloadArtifact,
   type HealthStatus,
@@ -44,6 +52,15 @@ const PLATFORM_TARGETS = [
   { name: 'Android', label: 'ANDROID' },
 ];
 
+type AdminRoute = '/pass-gen' | '/admin';
+type AppRoute = LegalRoute | AdminRoute;
+
+function resolveAppRoute(pathname: string): AppRoute {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean === '/pass-gen' || clean === '/admin') return clean;
+  return normalizeAppRoute(clean);
+}
+
 export function App() {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [health, setHealth] = useState<HealthStatus | null>(null);
@@ -56,6 +73,70 @@ export function App() {
   const [authInitialMode, setAuthInitialMode] = useState<'signin' | 'signup'>('signin');
   const [checkoutPlan, setCheckoutPlan] = useState<Plan | null>(null);
   const [pendingCheckoutPlan, setPendingCheckoutPlan] = useState<Plan | null>(null);
+  const [pendingRedeemCode, setPendingRedeemCode] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    return new URLSearchParams(window.location.search).get('redeem')?.trim().toUpperCase() || '';
+  });
+
+  const [route, setRoute] = useState<AppRoute>(() =>
+    typeof window !== 'undefined' ? resolveAppRoute(window.location.pathname) : '/'
+  );
+  const supportEmail = (import.meta.env.VITE_SUPPORT_EMAIL || 'mohanrajauria@gmail.com').trim();
+
+  const navigateTo = useCallback((target: string) => {
+    const [rawPath, rawHash] = target.split('#');
+    const nextRoute = resolveAppRoute(rawPath || '/');
+    const nextUrl = rawHash ? `${nextRoute}#${rawHash}` : nextRoute;
+    if (window.location.pathname + window.location.hash !== nextUrl) {
+      window.history.pushState({}, '', nextUrl);
+    }
+    setRoute(nextRoute);
+    if (nextRoute === '/') {
+      if (rawHash) {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            document.getElementById(rawHash)?.scrollIntoView({ behavior: 'smooth' });
+          });
+        });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    } else {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setRoute(resolveAppRoute(window.location.pathname));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    const isAdminRoute = route === '/pass-gen' || route === '/admin';
+    if (route === '/') {
+      document.title = 'BingeIt — Native Streaming Client';
+    } else if (isAdminRoute) {
+      document.title = 'Pass Generator — BingeIt';
+    } else {
+      const match = LEGAL_ROUTES.find((item) => item.path === route);
+      document.title = match ? match.title : 'BingeIt';
+    }
+
+    let robotsMeta = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
+    if (isAdminRoute) {
+      if (!robotsMeta) {
+        robotsMeta = document.createElement('meta');
+        robotsMeta.name = 'robots';
+        document.head.appendChild(robotsMeta);
+      }
+      robotsMeta.content = 'noindex, nofollow';
+    } else if (robotsMeta) {
+      robotsMeta.remove();
+    }
+  }, [route]);
 
   useEffect(() => {
     fetchHealth().then(setHealth).catch(() => {});
@@ -90,6 +171,30 @@ export function App() {
   useEffect(() => {
     syncPortalState(session);
   }, [session, syncPortalState]);
+
+  useEffect(() => {
+    if (!pendingRedeemCode || route === '/pass-gen' || route === '/admin') return;
+    if (!session) {
+      setAuthInitialMode('signin');
+      setAuthModalOpen(true);
+      return;
+    }
+    const code = pendingRedeemCode;
+    setPendingRedeemCode('');
+    redeemPassCode(session, code)
+      .then((res) => {
+        setLicense(res.license);
+        window.history.replaceState({}, '', `${window.location.pathname}#downloads`);
+        syncPortalState(session);
+        requestAnimationFrame(() => {
+          document.getElementById('downloads')?.scrollIntoView({ behavior: 'smooth' });
+        });
+      })
+      .catch((err) => {
+        setPortalError(err instanceof Error ? err.message : 'Could not redeem pass key.');
+        window.history.replaceState({}, '', window.location.pathname);
+      });
+  }, [pendingRedeemCode, session, route, syncPortalState]);
 
   useEffect(() => {
     if (!session) return;
@@ -129,25 +234,64 @@ export function App() {
         SKIP TO CONTENT
       </a>
 
-      <ScrollVortex />
+      {route === '/' && <ScrollVortex />}
 
       <header className="site-header">
         <div className="nav-inner">
-          <a href="#" className="brand">
+          <a
+            href="/"
+            className="brand"
+            onClick={(e) => {
+              e.preventDefault();
+              navigateTo('/');
+            }}
+          >
             <BrandMark />
             <span>BINGEIT</span>
             <span className="live-dot" title="Online" aria-hidden="true" />
           </a>
 
           <nav className="nav-links" aria-label="Primary">
-            <a href="#showcase" className="nav-link">
+            <a
+              href="/#showcase"
+              className="nav-link"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('/#showcase');
+              }}
+            >
               SHOWCASE
             </a>
-            <a href="#pricing" className="nav-link">
+            <a
+              href="/#pricing"
+              className="nav-link"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('/#pricing');
+              }}
+            >
               PRICING
             </a>
-            <a href="#downloads" className="nav-link">
+            <a
+              href="/#downloads"
+              className="nav-link"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('/#downloads');
+              }}
+            >
               DOWNLOADS
+            </a>
+            <a
+              href="/contact"
+              className="nav-link"
+              aria-current={route === '/contact' ? 'page' : undefined}
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('/contact');
+              }}
+            >
+              CONTACT
             </a>
           </nav>
 
@@ -191,62 +335,84 @@ export function App() {
       </header>
 
       <main id="main-content">
-        <RolodexHero
-          priceInr={activePlan.priceInr}
-          hasActiveLicense={hasActiveLicense}
-          onPrimaryAction={() => {
-            if (hasActiveLicense) {
-              document.getElementById('downloads')?.scrollIntoView({ behavior: 'smooth' });
-            } else {
-              openBuyFlow(activePlan);
-            }
-          }}
-        />
+        {route === '/' ? (
+          <>
+            <RolodexHero
+              priceInr={activePlan.priceInr}
+              hasActiveLicense={hasActiveLicense}
+              onPrimaryAction={() => {
+                if (hasActiveLicense) {
+                  document.getElementById('downloads')?.scrollIntoView({ behavior: 'smooth' });
+                } else {
+                  openBuyFlow(activePlan);
+                }
+              }}
+            />
 
-        <CaptureShowcase />
+            <CaptureShowcase />
 
-        <PricingSection
-          plan={activePlan}
-          license={license}
-          hasSession={Boolean(session)}
-          onSignIn={() => {
-            setAuthInitialMode('signin');
-            setAuthModalOpen(true);
-          }}
-          onBuyPlan={openBuyFlow}
-        />
-
-        <section id="downloads" className="portal-section">
-          <div className="container">
-            <div className="portal-header-row">
-              <h2 className="portal-heading">DOWNLOADS</h2>
-              <div className="platform-pills" aria-label="Platforms">
-                {PLATFORM_TARGETS.map((item) => (
-                  <span className="pill" key={item.name}>
-                    <PlatformIcon platform={item.name} />
-                    <span>{item.label}</span>
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            <DownloadsPanel
-              session={session}
-              loading={loadingPortal}
+            <PricingSection
+              plan={activePlan}
               license={license}
-              artifacts={artifacts}
-              error={portalError}
-              onRequestAuth={() => {
+              hasSession={Boolean(session)}
+              onSignIn={() => {
                 setAuthInitialMode('signin');
                 setAuthModalOpen(true);
               }}
-              onChoosePlan={() => {
-                document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' });
-              }}
-              onRefresh={() => syncPortalState(session)}
+              onBuyPlan={openBuyFlow}
             />
-          </div>
-        </section>
+
+            <section id="downloads" className="portal-section">
+              <div className="container">
+                <div className="portal-header-row">
+                  <h2 className="portal-heading">DOWNLOADS</h2>
+                  <div className="platform-pills" aria-label="Platforms">
+                    {PLATFORM_TARGETS.map((item) => (
+                      <span className="pill" key={item.name}>
+                        <PlatformIcon platform={item.name} />
+                        <span>{item.label}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <DownloadsPanel
+                  session={session}
+                  loading={loadingPortal}
+                  license={license}
+                  artifacts={artifacts}
+                  error={portalError}
+                  onRequestAuth={() => {
+                    setAuthInitialMode('signin');
+                    setAuthModalOpen(true);
+                  }}
+                  onChoosePlan={() => {
+                    document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                  onRefresh={() => syncPortalState(session)}
+                  onRedeemCode={async (code) => {
+                    if (!session) return;
+                    const res = await redeemPassCode(session, code);
+                    setLicense(res.license);
+                    await syncPortalState(session);
+                  }}
+                />
+              </div>
+            </section>
+          </>
+        ) : route === '/pass-gen' || route === '/admin' ? (
+          <PassGeneratorPage
+            session={session}
+            onBackHome={() => navigateTo('/')}
+            onRequestAuth={() => {
+              setAuthInitialMode('signin');
+              setAuthModalOpen(true);
+            }}
+            onSelfPassGranted={() => syncPortalState(session)}
+          />
+        ) : (
+          <LegalPageView route={route} onNavigate={navigateTo} />
+        )}
       </main>
 
       <footer className="site-footer">
@@ -257,9 +423,36 @@ export function App() {
           <div className="footer-grid">
             <span>BINGEIT · MACOS · WINDOWS · ANDROID</span>
             <nav className="footer-links" aria-label="Footer">
-              <a href="#showcase" className="footer-link">SHOWCASE</a>
-              <a href="#pricing" className="footer-link">PRICING</a>
-              <a href="#downloads" className="footer-link">DOWNLOADS</a>
+              <a
+                href="/#showcase"
+                className="footer-link"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo('/#showcase');
+                }}
+              >
+                SHOWCASE
+              </a>
+              <a
+                href="/#pricing"
+                className="footer-link"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo('/#pricing');
+                }}
+              >
+                PRICING
+              </a>
+              <a
+                href="/#downloads"
+                className="footer-link"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo('/#downloads');
+                }}
+              >
+                DOWNLOADS
+              </a>
             </nav>
             <span className="mono">
               {health?.latestVersion
@@ -268,6 +461,31 @@ export function App() {
                     : `V${health.latestVersion.toUpperCase()}`)
                 : 'LATEST'}
             </span>
+          </div>
+
+          <div className="footer-compliance">
+            <nav className="footer-compliance-links" aria-label="Legal & Support">
+              {LEGAL_ROUTES.map((item) => (
+                <a
+                  key={item.path}
+                  href={item.path}
+                  className={`footer-link ${route === item.path ? 'footer-link--active' : ''}`}
+                  aria-current={route === item.path ? 'page' : undefined}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigateTo(item.path);
+                  }}
+                >
+                  {item.label}
+                </a>
+              ))}
+            </nav>
+            <p className="footer-merchant-note">
+              ₹69 INR / YEAR · DIGITAL SOFTWARE LICENSE ·{' '}
+              <a href={`mailto:${supportEmail}`} className="footer-link">
+                {supportEmail.toUpperCase()}
+              </a>
+            </p>
           </div>
         </div>
       </footer>
@@ -297,6 +515,7 @@ export function App() {
           setLicense(activated);
           syncPortalState(session);
         }}
+        onNavigatePolicy={navigateTo}
       />
     </>
   );

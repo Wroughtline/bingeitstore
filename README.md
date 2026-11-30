@@ -4,11 +4,11 @@ Minimal React + TypeScript storefront and Vercel serverless backend for **BingeI
 
 ## Core Features
 - **₹69 / 1-Year License**: Grants 365-day access across up to 3 personal devices (macOS Universal, Windows x64/x86, Android APK).
-- **Firebase Authentication (`netprimeo`)**: Email/Password sign-up/sign-in, password reset, and Google Sign-In. Server routes verify Firebase ID tokens before issuing checkout orders or download URLs.
+- **Firebase Authentication (`bingeit-79b35`)**: Email/Password sign-up/sign-in, password reset, and Google Sign-In. Server routes verify Firebase ID tokens before issuing checkout orders or download URLs.
 - **Razorpay Integration**: Creates INR `₹69` orders (`6900` paise), verifies `HMAC-SHA256` checkout signatures + `GET /v1/orders` & `GET /v1/payments` REST checks (auto-capturing authorized payments), prevents cross-user order replay via Firestore `processedOrders`, and verifies `X-Razorpay-Signature` webhooks (`payment.captured` & `order.paid`).
 - **Strict Privacy & Security**:
   - `Content-Security-Policy`, `Strict-Transport-Security`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, and `Permissions-Policy` enforced in [vercel.json](vercel.json) and API responses.
-  - Strict CORS allowlist, no analytics/ad tracking cookies, owner-read-only `firestore.rules` (`allow write: if false` on `licenses/{uid}`), and 15-minute HMAC-signed `/api/download/<id>?dt=...` URLs so `GITHUB_TOKEN` stays strictly server-side.
+  - Strict CORS allowlist, no third-party ad tracking cookies, owner-read-only `firestore.rules` (`allow write: if false` on `licenses/{uid}`), and 15-minute HMAC-signed `/api/download/<id>?dt=...` URLs so `GITHUB_TOKEN` stays strictly server-side.
 
 ## Local Development
 ```bash
@@ -21,12 +21,12 @@ npm run dev           # Terminal 2: React UI on http://localhost:5173
 
 ## Live Production Setup (Vercel + Firebase + Razorpay)
 
-### 1. Firebase Console (`netprimeo`)
+### 1. Firebase Console (`bingeit-79b35`)
 1. Open **Authentication → Sign-in method**: enable **Email/Password** and **Google**.
 2. Open **Authentication → Settings → Authorized domains**: add your production Vercel domain (e.g. `bingeitstore.vercel.app` and any custom domain).
 3. Open **Firestore Database** and create the database, then deploy `firestore.rules`:
    ```bash
-   npx firebase-tools deploy --only firestore:rules --project netprimeo
+   npx firebase-tools deploy --only firestore:rules --project bingeit-79b35
    ```
 4. Open **Project Settings → Service accounts → Generate new private key**, minify the JSON to one line (`jq -c . serviceAccount.json`), and save it for `FIREBASE_SERVICE_ACCOUNT_JSON`.
 
@@ -56,3 +56,13 @@ npm run dev           # Terminal 2: React UI on http://localhost:5173
    npx vercel --prod
    ```
 4. Update `"storeURL": "https://<your-vercel-domain>"` in the BingeIt app repo `shared/web/app-config.json` and run `./scripts/sync-web.sh` before tagging the next desktop/Android update.
+
+## Compliance & Razorpay Verification Routes
+
+The storefront exposes dedicated, directly routable compliance pages (supported in both Vercel SPA rewrites and the standalone Node server):
+
+- `/privacy` — Privacy Policy (Firebase Auth, Firestore, Razorpay processing, data deletion)
+- `/terms` — Terms & Conditions (₹69 Annual Pass, 3-device license, manual renewal)
+- `/refund-policy` — Cancellation & Refund Policy (7-day technical/duplicate eligibility, 5–7 business day reversal window)
+- `/shipping-policy` — Shipping & Digital Delivery Policy (instant digital entitlement, ₹0 physical shipping)
+- `/contact` — Merchant & Support Desk (populated from `VITE_MERCHANT_NAME`, `VITE_SUPPORT_EMAIL`, optional `VITE_SUPPORT_PHONE` and `VITE_BUSINESS_ADDRESS`)

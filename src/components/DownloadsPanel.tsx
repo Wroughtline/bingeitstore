@@ -12,6 +12,7 @@ interface DownloadsPanelProps {
   onRequestAuth: () => void;
   onChoosePlan: () => void;
   onRefresh: () => void;
+  onRedeemCode?: (code: string) => Promise<void>;
 }
 
 export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
@@ -23,14 +24,58 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
   onRequestAuth,
   onChoosePlan,
   onRefresh,
+  onRedeemCode,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [redeemOpen, setRedeemOpen] = useState(false);
+  const [redeemInput, setRedeemInput] = useState('');
+  const [redeemBusy, setRedeemBusy] = useState(false);
+  const [redeemError, setRedeemError] = useState('');
+
+  async function handleRedeemSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!onRedeemCode) return;
+    const cleaned = redeemInput.trim().toUpperCase();
+    if (!cleaned) {
+      setRedeemError('Enter a valid pass key.');
+      return;
+    }
+    setRedeemError('');
+    setRedeemBusy(true);
+    try {
+      await onRedeemCode(cleaned);
+      setRedeemInput('');
+      setRedeemOpen(false);
+    } catch (err) {
+      setRedeemError(err instanceof Error ? err.message : 'Could not redeem pass key.');
+    } finally {
+      setRedeemBusy(false);
+    }
+  }
 
   async function copyKey() {
     if (!license?.licenseKey) return;
-    await navigator.clipboard.writeText(license.licenseKey);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    try {
+      await navigator.clipboard.writeText(license.licenseKey);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = license.licenseKey;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1800);
+      } catch {
+        // Clipboard access blocked in current context
+      }
+    }
   }
 
   if (!session) {
@@ -79,26 +124,65 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
 
   if (!license || license.status !== 'active') {
     return (
-      <div className="portal-box portal-inline">
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4, flexWrap: 'wrap' }}>
-            <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 700, letterSpacing: '0.12em' }}>
-              NO ACTIVE PASS
-            </h3>
-            <span className="pill">{session.email}</span>
+      <div className="portal-box">
+        <div className="portal-inline" style={{ width: '100%' }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4, flexWrap: 'wrap' }}>
+              <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 700, letterSpacing: '0.12em' }}>
+                NO ACTIVE PASS
+              </h3>
+              <span className="pill">{session.email}</span>
+            </div>
+            <p className="section-lead" style={{ fontSize: '0.9375rem' }}>
+              Activate a 1-year pass (₹69) or redeem an activation key to download builds.
+            </p>
           </div>
-          <p className="section-lead" style={{ fontSize: '0.9375rem' }}>
-            Activate a 1-year pass (₹69) to download macOS, Windows, and Android builds.
-          </p>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-glass" onClick={onRefresh}>
+              REFRESH
+            </button>
+            {onRedeemCode && (
+              <button
+                type="button"
+                className="btn btn-glass"
+                onClick={() => {
+                  setRedeemOpen((v) => !v);
+                  setRedeemError('');
+                }}
+              >
+                {redeemOpen ? 'CLOSE KEY' : 'REDEEM KEY'}
+              </button>
+            )}
+            <button type="button" className="btn btn-gradient" onClick={onChoosePlan}>
+              GET PASS
+            </button>
+          </div>
         </div>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <button type="button" className="btn btn-glass" onClick={onRefresh}>
-            REFRESH
-          </button>
-          <button type="button" className="btn btn-gradient" onClick={onChoosePlan}>
-            GET PASS
-          </button>
-        </div>
+
+        {redeemOpen && onRedeemCode && (
+          <form className="redeem-form" onSubmit={handleRedeemSubmit}>
+            <div className="redeem-row">
+              <input
+                type="text"
+                className="input mono"
+                aria-label="Pass activation key"
+                value={redeemInput}
+                onChange={(e) => setRedeemInput(e.target.value)}
+                placeholder="BI-XXXX-XXXX-XXXX-XXXX"
+                maxLength={40}
+                disabled={redeemBusy}
+              />
+              <button type="submit" className="btn btn-light-invert" disabled={redeemBusy}>
+                {redeemBusy ? 'ACTIVATING…' : 'ACTIVATE PASS'}
+              </button>
+            </div>
+            {redeemError && (
+              <div className="alert alert-error" role="alert" style={{ marginTop: 10, marginBottom: 0 }}>
+                {redeemError}
+              </div>
+            )}
+          </form>
+        )}
       </div>
     );
   }
@@ -128,7 +212,7 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
             type="button"
             className="icon-btn"
             style={{ width: 28, height: 28 }}
-            aria-label="Copy license key"
+            aria-label={copied ? 'License key copied' : 'Copy license key'}
             onClick={copyKey}
           >
             {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
@@ -152,7 +236,7 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
               className="btn btn-glass"
               href={item.url}
               target={item.url.startsWith('/') ? undefined : '_blank'}
-              rel={item.url.startsWith('/') ? undefined : 'noreferrer'}
+              rel={item.url.startsWith('/') ? undefined : 'noopener noreferrer'}
               download={item.filename}
             >
               <DownloadIcon size={15} />

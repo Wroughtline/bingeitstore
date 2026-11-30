@@ -521,3 +521,292 @@ test('auto-discovers latest release version across health, downloads, and update
     mockGithub.close();
   }
 });
+
+test('handles concurrent Razorpay verify and order.paid webhook without payment entity or double expiry', async () => {
+  const secret = 'rzp_race_secret_456';
+  const webhookSecret = 'rzp_wh_secret_789';
+  const mockRzp = http.createServer((req, res) => {
+    if (req.url === '/v1/orders/order_RaceTest01') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        id: 'order_RaceTest01',
+        amount: 6900,
+        currency: 'INR',
+        notes: { uid: currentUid, planId: 'personal' },
+      }));
+      return;
+    }
+    if (req.url === '/v1/payments/pay_RaceTest01') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        id: 'pay_RaceTest01',
+        order_id: 'order_RaceTest01',
+        amount: 6900,
+        currency: 'INR',
+        status: 'captured',
+      }));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  let currentUid = '';
+  await new Promise((resolve) => mockRzp.listen(0, '127.0.0.1', resolve));
+  const rzpPort = mockRzp.address().port;
+
+  const srv = await startTestServer({
+    RAZORPAY_KEY_ID: 'rzp_test_race',
+    RAZORPAY_KEY_SECRET: secret,
+    RAZORPAY_WEBHOOK_SECRET: webhookSecret,
+    RAZORPAY_API_BASE: `http://127.0.0.1:${rzpPort}`,
+  });
+
+  try {
+    const reg = await (await fetch(`${srv.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'race@example.com', password: 'password123' }),
+    })).json();
+    currentUid = reg.uid;
+
+    const sig = crypto.createHmac('sha256', secret).update('order_RaceTest01|pay_RaceTest01').digest('hex');
+    const webhookBody = JSON.stringify({
+      event: 'order.paid',
+      payload: {
+        order: {
+          entity: {
+            id: 'order_RaceTest01',
+            amount: 6900,
+            amount_paid: 6900,
+            currency: 'INR',
+            status: 'paid',
+            notes: { uid: reg.uid, planId: 'personal', email: 'race@example.com' },
+          },
+        },
+      },
+    });
+    const whSig = crypto.createHmac('sha256', webhookSecret).update(webhookBody).digest('hex');
+
+    const [verifyRes, webhookRes] = await Promise.all([
+      fetch(`${srv.baseUrl}/api/checkout/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${reg.idToken}` },
+        body: JSON.stringify({
+          provider: 'razorpay',
+          razorpay_order_id: 'order_RaceTest01',
+          razorpay_payment_id: 'pay_RaceTest01',
+          razorpay_signature: sig,
+        }),
+      }),
+      fetch(`${srv.baseUrl}/api/webhooks/razorpay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-razorpay-signature': whSig },
+        body: webhookBody,
+      }),
+    ]);
+
+    assert.equal(verifyRes.status, 200);
+    assert.equal(webhookRes.status, 200);
+
+    const licRes = await (await fetch(`${srv.baseUrl}/api/license`, {
+      headers: { Authorization: `Bearer ${reg.idToken}` },
+    })).json();
+    assert.equal(licRes.licensed, true);
+    const daysRemaining = (Date.parse(licRes.license.expiresAt) - Date.now()) / (86400 * 1000);
+    assert.ok(daysRemaining > 360 && daysRemaining < 370, `Expected ~365 days, got ${daysRemaining}`);
+  } finally {
+    srv.close();
+    mockRzp.close();
+  }
+});
+
+test('enforces email format and password upper-length bounds on auth routes', async () => {
+  const srv = await startTestServer();
+  try {
+    const badEmail = await fetch(`${srv.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'not-an-email', password: 'password123' }),
+    });
+    assert.equal(badEmail.status, 400);
+
+    const longPassReg = await fetch(`${srv.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'dos@example.com', password: 'a'.repeat(200) }),
+    });
+    assert.equal(longPassReg.status, 400);
+
+    const longPassLogin = await fetch(`${srv.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'dos@example.com', password: 'a'.repeat(200) }),
+    });
+    assert.equal(longPassLogin.status, 400);
+  } finally {
+    srv.close();
+  }
+});
+
+test('rejects path traversal and serves legal SPA routes and robots.txt cleanly', async () => {
+  const distDir = path.resolve(process.cwd(), 'dist');
+  assert.ok(fs.existsSync(path.join(distDir, 'index.html')), 'Build dist/ before running tests');
+
+  const srv = await startTestServer();
+  try {
+    const targetUrl = new URL(srv.baseUrl);
+    const traversalStatus = await new Promise((resolve, reject) => {
+      const req = http.request({
+        hostname: targetUrl.hostname,
+        port: targetUrl.port,
+        path: '/../package.json',
+        method: 'GET',
+      }, (res) => {
+        res.resume();
+        res.on('end', () => resolve(res.statusCode));
+      });
+      req.on('error', reject);
+      req.end();
+    });
+    assert.equal(traversalStatus, 403);
+
+    const robotsRes = await fetch(`${srv.baseUrl}/robots.txt`);
+    assert.equal(robotsRes.status, 200);
+    const robotsText = await robotsRes.text();
+    assert.ok(robotsText.includes('Allow: /privacy'));
+    assert.ok(robotsText.includes('Disallow: /api/'));
+
+    const privacyRes = await fetch(`${srv.baseUrl}/privacy`);
+    assert.equal(privacyRes.status, 200);
+    const html = await privacyRes.text();
+    assert.ok(html.includes('<div id="root">'));
+    assert.equal(privacyRes.headers.get('x-frame-options'), 'DENY');
+    assert.ok(privacyRes.headers.get('permissions-policy')?.includes('checkout.razorpay.com'));
+  } finally {
+    srv.close();
+  }
+});
+
+test('owner pass generator issues redeemable and direct passes safely without public bypass', async () => {
+  const srv = await startTestServer({
+    ADMIN_PASS_SECRET: 'test-owner-secret-99',
+  });
+  try {
+    // Public / unauthorized caller cannot inspect or mint admin passes
+    const unauthGen = await fetch(`${srv.baseUrl}/api/admin/pass/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ durationDays: 365 }),
+    });
+    assert.equal(unauthGen.status, 401);
+
+    const wrongSecret = await fetch(`${srv.baseUrl}/api/admin/pass/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-secret': 'wrong-secret' },
+      body: JSON.stringify({ durationDays: 365 }),
+    });
+    assert.equal(wrongSecret.status, 403);
+
+    // Owner generates 2 passes (one for redemption, one to revoke)
+    const genRes = await fetch(`${srv.baseUrl}/api/admin/pass/generate`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-admin-secret': 'test-owner-secret-99',
+      },
+      body: JSON.stringify({ count: 2, durationDays: 365, note: 'Tester batch' }),
+    });
+    assert.equal(genRes.status, 201);
+    const genData = await genRes.json();
+    assert.equal(genData.codes.length, 2);
+    const [passOne, passTwo] = genData.codes;
+    assert.match(passOne, /^BI-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}$/);
+
+    // Register user 1 & redeem passOne concurrently -> only one wins, second gets 409
+    const reg1 = await (await fetch(`${srv.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'passuser1@example.com', password: 'password123' }),
+    })).json();
+    const reg2 = await (await fetch(`${srv.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'passuser2@example.com', password: 'password123' }),
+    })).json();
+
+    const [r1, r2] = await Promise.all([
+      fetch(`${srv.baseUrl}/api/pass/redeem`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${reg1.idToken}` },
+        body: JSON.stringify({ code: passOne }),
+      }),
+      fetch(`${srv.baseUrl}/api/pass/redeem`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${reg2.idToken}` },
+        body: JSON.stringify({ code: passOne }),
+      }),
+    ]);
+    const statuses = [r1.status, r2.status].sort();
+    assert.deepEqual(statuses, [200, 409]);
+
+    // Winner can now access downloads
+    const winnerToken = r1.status === 200 ? reg1.idToken : reg2.idToken;
+    const dlRes = await fetch(`${srv.baseUrl}/api/downloads`, {
+      headers: { Authorization: `Bearer ${winnerToken}` },
+    });
+    assert.equal(dlRes.status, 200);
+
+    // Revoked pass cannot be redeemed
+    const revRes = await fetch(`${srv.baseUrl}/api/admin/pass/revoke`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-secret': 'test-owner-secret-99' },
+      body: JSON.stringify({ code: passTwo }),
+    });
+    assert.equal(revRes.status, 200);
+
+    const loserToken = r1.status === 200 ? reg2.idToken : reg1.idToken;
+    const redeemRevoked = await fetch(`${srv.baseUrl}/api/pass/redeem`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${loserToken}` },
+      body: JSON.stringify({ code: passTwo }),
+    });
+    assert.equal(redeemRevoked.status, 409);
+
+    // Direct admin grant for existing/new account unlocks license immediately,
+    // and pre-provisioning an unregistered email auto-promotes on first sign-in.
+    const grantNew = await fetch(`${srv.baseUrl}/api/admin/pass/grant`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-secret': 'test-owner-secret-99' },
+      body: JSON.stringify({
+        email: 'createdbyadmin@example.com',
+        password: 'password123',
+        durationDays: 90,
+      }),
+    });
+    assert.equal(grantNew.status, 200);
+    const grantNewJson = await grantNew.json();
+    assert.equal(grantNewJson.status, 'active');
+    assert.equal(grantNewJson.createdAccount, true);
+
+    const pendingGrant = await fetch(`${srv.baseUrl}/api/admin/pass/grant`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-secret': 'test-owner-secret-99' },
+      body: JSON.stringify({ email: 'futureuser@example.com', durationDays: 30 }),
+    });
+    assert.equal(pendingGrant.status, 200);
+    assert.equal((await pendingGrant.json()).status, 'pending');
+
+    const regFuture = await (await fetch(`${srv.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'futureuser@example.com', password: 'password123' }),
+    })).json();
+    const futureLic = await (await fetch(`${srv.baseUrl}/api/license`, {
+      headers: { Authorization: `Bearer ${regFuture.idToken}` },
+    })).json();
+    assert.equal(futureLic.licensed, true);
+  } finally {
+    srv.close();
+  }
+});

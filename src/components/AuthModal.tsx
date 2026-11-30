@@ -47,20 +47,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   if (!open) return null;
 
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
     setNotice('');
-    if (!email.trim() || password.length < 6) {
-      setError('Enter a valid email and at least 6 characters for password.');
+    const trimmedEmail = email.trim();
+    if (!EMAIL_RE.test(trimmedEmail) || trimmedEmail.length > 254 || password.length < 6 || password.length > 128) {
+      setError('Enter a valid email and a password between 6 and 128 characters.');
       return;
     }
     setBusy(true);
     try {
       if (mode === 'signup') {
-        await createAccount(email, password);
+        await createAccount(trimmedEmail, password);
       } else {
-        await signInAccount(email, password);
+        await signInAccount(trimmedEmail, password);
       }
       onSuccess();
       onClose();
@@ -86,8 +89,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   }
 
   async function handleReset() {
-    if (!email.trim()) {
-      setError('Enter your account email above to receive a reset link.');
+    const trimmedEmail = email.trim();
+    if (!EMAIL_RE.test(trimmedEmail)) {
+      setError('Enter a valid account email above to receive a reset link.');
       return;
     }
     setError('');
@@ -161,7 +165,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         </div>
 
         {error && (
-          <div className="alert alert-error" role="alert">
+          <div id="nm-auth-error" className="alert alert-error" role="alert">
             {error}
           </div>
         )}
@@ -180,6 +184,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               className="input"
               type="email"
               autoComplete="email"
+              maxLength={254}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? 'nm-auth-error' : undefined}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
@@ -194,6 +201,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               className="input"
               type="password"
               autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+              maxLength={128}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? 'nm-auth-error' : undefined}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Minimum 6 characters"
