@@ -319,7 +319,7 @@ test('private GitHub release proxy issues signed download URLs and streams APK w
 
   const mockGithub = http.createServer((req, res) => {
     const addr = mockGithub.address();
-    if (req.url === '/repos/Wroughtline/netmirror/releases/tags/v3.5.0') {
+    if (req.url === '/repos/Wroughtline/bingeit-test/releases/tags/v3.5.0') {
       if (req.headers.authorization === `Bearer ${fakePat}`) sawPatOnRelease = true;
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
@@ -329,18 +329,18 @@ test('private GitHub release proxy issues signed download URLs and streams APK w
           {
             name: 'BingeIt-android.apk',
             size: apkBytes.length,
-            url: `http://127.0.0.1:${addr.port}/repos/Wroughtline/netmirror/releases/assets/99`,
+            url: `http://127.0.0.1:${addr.port}/repos/Wroughtline/bingeit-test/releases/assets/99`,
           },
           {
             name: 'SHA256SUMS.txt',
             size: 100,
-            url: `http://127.0.0.1:${addr.port}/repos/Wroughtline/netmirror/releases/assets/100`,
+            url: `http://127.0.0.1:${addr.port}/repos/Wroughtline/bingeit-test/releases/assets/100`,
           },
         ],
       }));
       return;
     }
-    if (req.url === '/repos/Wroughtline/netmirror/releases/assets/100') {
+    if (req.url === '/repos/Wroughtline/bingeit-test/releases/assets/100') {
       if (req.headers.authorization !== `Bearer ${fakePat}`) {
         res.writeHead(404);
         res.end();
@@ -350,7 +350,7 @@ test('private GitHub release proxy issues signed download URLs and streams APK w
       res.end(`${apkSha}  BingeIt-android.apk\n`);
       return;
     }
-    if (req.url === '/repos/Wroughtline/netmirror/releases/assets/99') {
+    if (req.url === '/repos/Wroughtline/bingeit-test/releases/assets/99') {
       if (req.headers.authorization !== `Bearer ${fakePat}`) {
         res.writeHead(404);
         res.end();
@@ -378,7 +378,7 @@ test('private GitHub release proxy issues signed download URLs and streams APK w
   const ghPort = mockGithub.address().port;
   const srv = await startTestServer({
     GITHUB_TOKEN: fakePat,
-    GITHUB_REPO: 'Wroughtline/netmirror',
+    GITHUB_REPO: 'Wroughtline/bingeit-test',
     GITHUB_RELEASE_TAG: 'v3.5.0',
     GITHUB_API_BASE: `http://127.0.0.1:${ghPort}`,
   });
