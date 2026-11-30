@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AuthModal } from './components/AuthModal';
+import { BackgroundVideo } from './components/BackgroundVideo';
 import { CaptureShowcase } from './components/CaptureShowcase';
 import { CheckoutModal } from './components/CheckoutModal';
 import { DownloadsPanel } from './components/DownloadsPanel';
@@ -234,7 +235,12 @@ export function App() {
         SKIP TO CONTENT
       </a>
 
-      {route === '/' && <ScrollVortex />}
+      {route === '/' && (
+        <>
+          <BackgroundVideo />
+          <ScrollVortex />
+        </>
+      )}
 
       <header className="site-header">
         <div className="nav-inner">
