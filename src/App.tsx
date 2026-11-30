@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AuthModal } from './components/AuthModal';
 import { CaptureLightbox } from './components/CaptureLightbox';
-import { CaptureShowcase } from './components/CaptureShowcase';
+import { CaptureShowcase, type CaptureItem } from './components/CaptureShowcase';
 import { CheckoutModal } from './components/CheckoutModal';
 import { DownloadsPanel } from './components/DownloadsPanel';
 import { BrandMark, PlatformIcon } from './components/Icons';
 import { PricingSection } from './components/PricingSection';
-import { RolodexHero, type CaptureItem } from './components/RolodexHero';
+import { RolodexHero } from './components/RolodexHero';
+import { ScrollVortex } from './components/ScrollVortex';
 import { signOutAccount, subscribeAuth, type AuthSession } from './lib/firebase';
 import {
   fetchDownloads,
@@ -130,6 +131,8 @@ export function App() {
         SKIP TO CONTENT
       </a>
 
+      <ScrollVortex />
+
       <header className="site-header">
         <div className="nav-inner">
           <a href="#" className="brand">
@@ -200,7 +203,6 @@ export function App() {
               openBuyFlow(activePlan);
             }
           }}
-          onInspectCapture={setInspectedCapture}
         />
 
         <CaptureShowcase onInspectCapture={setInspectedCapture} />

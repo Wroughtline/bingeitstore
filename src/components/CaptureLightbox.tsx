@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import type { CaptureItem } from './RolodexHero';
+import type { CaptureItem } from './CaptureShowcase';
 import { CloseIcon } from './Icons';
 
 interface CaptureLightboxProps {

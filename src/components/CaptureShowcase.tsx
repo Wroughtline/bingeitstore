@@ -1,9 +1,16 @@
 import React, { useEffect, useRef } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import type { CaptureItem } from './RolodexHero';
 
 gsap.registerPlugin(ScrollTrigger);
+
+export interface CaptureItem {
+  id: string;
+  title: string;
+  src: string;
+  alt: string;
+  objectPosition?: string;
+}
 
 const FEATURED_ITEM: CaptureItem = {
   id: 'featured-landscape',
