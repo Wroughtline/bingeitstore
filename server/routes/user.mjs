@@ -30,8 +30,17 @@ export function handleUserRoute(ctx) {
 
   return async function routeUser(req, res, pathname, url, reqOrigin, originAllowed) {
     if (pathname === '/api/health' && req.method === 'GET') {
-      const [rel, effCfg] = await Promise.all([releases.resolveActiveRelease(), storeCfg.getEffective()]);
+      let releaseTimer;
+      const releaseWithBudget = Promise.race([
+        releases.resolveActiveRelease().finally(() => clearTimeout(releaseTimer)),
+        new Promise((resolve) => {
+          releaseTimer = setTimeout(() => resolve({ tag: null }), 1500);
+          releaseTimer.unref?.();
+        }),
+      ]);
+      const [rel, effCfg] = await Promise.all([releaseWithBudget, storeCfg.getEffective()]);
       const offer = storeCfg.evaluatePromo(effCfg);
+      res.setHeader('Cache-Control', 'public, max-age=15, s-maxage=30, stale-while-revalidate=60');
       return sendJson(res, 200, {
         ok: true,
         firebaseConfigured: Boolean(cfg.firebaseApiKey && cfg.firebaseProjectId),

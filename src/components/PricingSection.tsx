@@ -32,7 +32,9 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
   const offer = health?.offer;
   const referrals = health?.referrals;
   const gatewayActive = Boolean(health?.razorpayConfigured || health?.stripeConfigured || health?.sandboxMode);
-  const showLaunchOffer = Boolean(offer && (offer.active || offer.upcoming || !gatewayActive));
+  // Default to showing the Dec 1-15 launch offer before /api/health resolves so initial paint never flashes pricing.
+  const showLaunchOffer = offer ? Boolean(offer.active || offer.upcoming || !gatewayActive) : true;
+  const offerActive = offer ? offer.active : true;
   const promoDays = offer?.durationDays ?? 15;
   const referrerDays = referrals?.referrerBonusDays ?? 7;
   const refereeDays = referrals?.refereeBonusDays ?? 3;
@@ -60,7 +62,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
             {showLaunchOffer && (
               <span className="pill pill-bronze" style={{ marginBottom: 12 }}>
                 <GiftIcon size={12} />
-                {offer?.active
+                {offerActive
                   ? `DEC 1 – DEC 15, 2026 · ${promoDays}-DAY FREE LAUNCH PASS LIVE`
                   : offer?.upcoming
                     ? `LAUNCHES DEC 1, 2026 · ${promoDays}-DAY FREE PASS`
@@ -150,7 +152,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                 disabled={Boolean(offer && !offer.active)}
                 onClick={onClaimOffer}
               >
-                {offer?.active !== false
+                {offerActive
                   ? `CLAIM FREE ${promoDays}-DAY PASS`
                   : offer?.upcoming
                     ? 'OPENS DEC 1, 2026'

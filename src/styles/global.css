@@ -81,7 +81,7 @@ main {
 }
 
 /* ============================================================
-   STICKY NAVIGATION (mix-blend-difference enabled)
+   STICKY NAVIGATION (frosted obsidian backdrop for legibility)
    ============================================================ */
 .site-header {
   position: fixed;
@@ -89,9 +89,12 @@ main {
   left: 0;
   right: 0;
   z-index: 70;
-  padding: 1.25rem 2rem;
-  mix-blend-mode: difference;
-  pointer-events: none;
+  padding: 1.05rem 2rem;
+  background: rgba(5, 5, 5, 0.82);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  pointer-events: auto;
 }
 
 .nav-inner {
