@@ -1195,16 +1195,28 @@ main > :not(.portal-track) {
 }
 
 .footer-wordmark {
+  --footer-logo-h: clamp(2.85rem, 7vw, 6.2rem);
   margin: 0 0 1.25rem;
-  font-size: clamp(2.35rem, 8.5vw, 7.5rem);
-  font-weight: 900;
-  letter-spacing: -0.05em;
-  line-height: 0.86;
-  color: var(--ink);
-  text-transform: uppercase;
-  text-shadow: 0 0 48px rgba(0, 0, 0, 0.52), 0 4px 20px rgba(0, 0, 0, 0.36);
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  user-select: none;
   border-bottom: 1px solid var(--border);
   padding-bottom: 1.15rem;
+  filter: drop-shadow(0 6px 26px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 42px rgba(0, 0, 0, 0.55));
+}
+
+.footer-logo-part {
+  display: block;
+  height: var(--footer-logo-h);
+  width: auto;
+  max-width: none;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.footer-logo-part--right {
+  margin-left: calc(-24 / 254 * var(--footer-logo-h));
 }
 
 .footer-grid {
@@ -2904,9 +2916,9 @@ input:focus-visible {
     padding: 1.85rem 0 1.4rem;
   }
   .footer-wordmark {
+    --footer-logo-h: clamp(2.25rem, 8vw, 2.85rem);
     margin-bottom: 0.95rem;
     padding-bottom: 0.85rem;
-    font-size: clamp(1.75rem, 6.5vw, 2.25rem);
   }
   .footer-grid {
     gap: 0.8rem 1rem;

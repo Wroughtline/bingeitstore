@@ -795,7 +795,18 @@ export function App() {
       <footer className="site-footer">
         <div className="container">
           <p className="footer-wordmark" aria-hidden="true">
-            BINGEIT
+            <img
+              src="/brand/binge-left.png"
+              alt=""
+              className="footer-logo-part"
+              decoding="async"
+            />
+            <img
+              src="/brand/it-right.png"
+              alt=""
+              className="footer-logo-part footer-logo-part--right"
+              decoding="async"
+            />
           </p>
           <div className="footer-grid">
             <span>BINGEIT · MACOS · WINDOWS · ANDROID</span>
