@@ -124,8 +124,7 @@ export const SubscriptionCard: React.FC<SubscriptionCardProps> = ({
               <span>{license.licenseKey}</span>
               <button
                 type="button"
-                className="icon-btn"
-                style={{ width: 28, height: 28 }}
+                className="icon-btn key-copy-btn"
                 aria-label={copied ? 'License key copied' : 'Copy license key'}
                 onClick={copyLicenseKey}
               >
@@ -169,7 +168,7 @@ export const SubscriptionCard: React.FC<SubscriptionCardProps> = ({
             ) : (
               <button
                 type="button"
-                className="btn btn-bronze btn-lg"
+                className="btn btn-bronze btn-lg btn-wrap"
                 onClick={onOpenVerifyPrompt}
               >
                 <ShieldIcon size={16} />

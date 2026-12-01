@@ -91,13 +91,23 @@ body {
   background-color: var(--bg);
   color: var(--ink);
   font-family: var(--font-sans);
-  font-size: 1.125rem;
+  font-size: clamp(1rem, 0.96rem + 0.22vw, 1.125rem);
   font-weight: 300;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
   text-rendering: optimizeLegibility;
   overflow-x: clip;
   scrollbar-color: rgba(255, 255, 255, 0.2) var(--bg);
+}
+
+a,
+button,
+input,
+select,
+textarea,
+summary {
+  touch-action: manipulation;
 }
 
 h1,
@@ -124,6 +134,7 @@ h4 {
 
 .mono {
   font-family: var(--font-mono);
+  overflow-wrap: anywhere;
 }
 
 .skip-link {

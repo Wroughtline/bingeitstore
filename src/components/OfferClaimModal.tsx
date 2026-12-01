@@ -238,7 +238,7 @@ export const OfferClaimModal: React.FC<OfferClaimModalProps> = ({
 
         <button
           type="button"
-          className="btn btn-bronze btn-lg"
+          className="btn btn-bronze btn-lg btn-wrap"
           style={{ width: '100%' }}
           onClick={handleClaim}
           disabled={busy || Boolean(offer && !offer.active)}

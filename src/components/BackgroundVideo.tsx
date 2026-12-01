@@ -11,6 +11,18 @@ export const BackgroundVideo: React.FC = () => {
     const video = videoRef.current;
     if (!video) return;
     video.playbackRate = 0.5;
+
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const syncMotion = () => {
+      if (mq.matches) {
+        video.pause();
+      } else {
+        video.play().catch(() => {});
+      }
+    };
+    syncMotion();
+    mq.addEventListener('change', syncMotion);
+    return () => mq.removeEventListener('change', syncMotion);
   }, []);
 
   return (

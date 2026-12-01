@@ -240,7 +240,7 @@ export const NativeAuthPage: React.FC<NativeAuthPageProps> = ({
                     </div>
                     <button
                       type="button"
-                      className="btn btn-gradient btn-lg"
+                      className="btn btn-gradient btn-lg btn-wrap"
                       style={{ width: '100%' }}
                       disabled={busy}
                       onClick={completeHandoff}
@@ -288,17 +288,21 @@ export const NativeAuthPage: React.FC<NativeAuthPageProps> = ({
 
                     {showEmailForm && (
                       <form onSubmit={handleEmailAuth} style={{ marginTop: 16 }} noValidate>
-                        <div className="tabs" role="tablist" style={{ marginBottom: 14 }}>
+                        <div className="tabs-row" role="tablist" aria-label="Sign-in mode" style={{ marginBottom: 14 }}>
                           <button
                             type="button"
-                            className={`tab-btn ${emailMode === 'signin' ? 'active' : ''}`}
+                            role="tab"
+                            aria-selected={emailMode === 'signin'}
+                            className={`tab-btn ${emailMode === 'signin' ? 'tab-btn-active' : ''}`}
                             onClick={() => setEmailMode('signin')}
                           >
                             SIGN IN
                           </button>
                           <button
                             type="button"
-                            className={`tab-btn ${emailMode === 'signup' ? 'active' : ''}`}
+                            role="tab"
+                            aria-selected={emailMode === 'signup'}
+                            className={`tab-btn ${emailMode === 'signup' ? 'tab-btn-active' : ''}`}
                             onClick={() => setEmailMode('signup')}
                           >
                             CREATE ACCOUNT

@@ -57,6 +57,14 @@ export const RolodexHero: React.FC = () => {
       }
     };
 
+    const getPortalDistance = () => {
+      const trackH = trackRef.current?.offsetHeight || 0;
+      const stageH = stageRef.current?.offsetHeight || 0;
+      const stickyTravel = trackH > stageH ? trackH - stageH : 0;
+      const vh = window.visualViewport?.height || window.innerHeight || 1;
+      return stickyTravel > 0 ? Math.max(stickyTravel * 0.92, 1) : vh * 1.15;
+    };
+
     const updateFrame = () => {
       rafId = 0;
       if (prefersReduced) {
@@ -64,8 +72,8 @@ export const RolodexHero: React.FC = () => {
         return;
       }
       const scrollY = window.scrollY || window.pageYOffset || 0;
-      const vh = window.innerHeight || 1;
-      const progress = Math.min(Math.max(scrollY / (vh * 1.15), 0), 1);
+      const distance = getPortalDistance();
+      const progress = Math.min(Math.max(scrollY / distance, 0), 1);
       applyProgress(progress);
     };
 
@@ -78,16 +86,22 @@ export const RolodexHero: React.FC = () => {
     updateFrame();
     window.addEventListener('scroll', scheduleFrame, { passive: true });
     window.addEventListener('resize', scheduleFrame, { passive: true });
+    window.visualViewport?.addEventListener('resize', scheduleFrame, { passive: true });
 
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener('scroll', scheduleFrame);
       window.removeEventListener('resize', scheduleFrame);
+      window.visualViewport?.removeEventListener('resize', scheduleFrame);
     };
   }, []);
 
   function openPortal() {
-    const targetY = Math.ceil((window.innerHeight || 800) * 1.15);
+    const trackH = trackRef.current?.offsetHeight || 0;
+    const stageH = stageRef.current?.offsetHeight || 0;
+    const stickyTravel = trackH > stageH ? trackH - stageH : 0;
+    const vh = window.visualViewport?.height || window.innerHeight || 800;
+    const targetY = Math.ceil(stickyTravel > 0 ? stickyTravel * 0.94 : vh * 1.15);
     window.scrollTo({ top: targetY, behavior: 'smooth' });
   }
 

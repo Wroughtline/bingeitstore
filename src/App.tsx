@@ -170,8 +170,17 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setMobileMenuOpen(false);
     };
+    const onPointerDown = (e: PointerEvent) => {
+      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
+        setMobileMenuOpen(false);
+      }
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onPointerDown);
+    };
   }, [mobileMenuOpen]);
 
   useEffect(() => {
@@ -650,7 +659,7 @@ export function App() {
               {session ? (
                 <button
                   type="button"
-                  className="btn btn-nav-plain"
+                  className="btn btn-nav-plain btn-wrap"
                   style={{ width: '100%' }}
                   onClick={() => {
                     setMobileMenuOpen(false);

@@ -255,15 +255,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <div style={{ marginTop: 14, textAlign: 'right' }}>
                 <button
                   type="button"
+                  className="auth-forgot-btn"
                   onClick={handleReset}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: 'var(--muted)',
-                    fontSize: 13,
-                    cursor: 'pointer',
-                    fontFamily: 'inherit',
-                  }}
                 >
                   Forgot password?
                 </button>

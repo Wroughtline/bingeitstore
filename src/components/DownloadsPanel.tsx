@@ -145,7 +145,7 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
                 : 'Track invites in your Dashboard or redeem an activation pass key to download builds.'}
             </p>
           </div>
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <div className="portal-actions">
             <button type="button" className="btn btn-glass" onClick={onOpenDashboard}>
               OPEN DASHBOARD
             </button>
@@ -222,8 +222,7 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
             <span>{license.licenseKey}</span>
             <button
               type="button"
-              className="icon-btn"
-              style={{ width: 28, height: 28 }}
+              className="icon-btn key-copy-btn"
               aria-label={copied ? 'License key copied' : 'Copy license key'}
               onClick={copyKey}
             >

@@ -111,8 +111,7 @@ export const ReferralHub: React.FC<ReferralHubProps> = ({
             type="text"
             readOnly
             aria-label="Your referral invite link"
-            className="input mono"
-            style={{ fontSize: 12, minHeight: 38 }}
+            className="input mono ref-link-input"
             value={referrals.shareUrl}
           />
           <button

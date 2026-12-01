@@ -185,8 +185,7 @@ export const AdminPassesTab: React.FC<AdminPassesTabProps> = ({
               ))}
               <select
                 aria-label="Max devices"
-                className="input"
-                style={{ width: 'auto', minHeight: 38, padding: '6px 12px' }}
+                className="input passgen-select"
                 value={grantDevices}
                 onChange={(e) => setGrantDevices(Number(e.target.value))}
               >
@@ -242,8 +241,7 @@ export const AdminPassesTab: React.FC<AdminPassesTabProps> = ({
               ))}
               <select
                 aria-label="Key count"
-                className="input"
-                style={{ width: 'auto', minHeight: 38, padding: '6px 12px' }}
+                className="input passgen-select"
                 value={mintCount}
                 onChange={(e) => setMintCount(Number(e.target.value))}
               >

@@ -227,7 +227,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
             </div>
           )}
 
-          <button type="submit" className="btn btn-bronze" disabled={saving}>
+          <button type="submit" className="btn btn-bronze btn-wrap" disabled={saving}>
             {saving ? 'SAVING CONFIGURATION…' : 'SAVE LIVE OFFER & REFERRAL SETTINGS'}
           </button>
         </form>
