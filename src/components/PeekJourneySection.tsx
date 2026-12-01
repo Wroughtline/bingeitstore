@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import type { CaptureItem } from './CaptureShowcase';
 
 export interface PeekJourneyItem extends CaptureItem {
@@ -90,11 +90,29 @@ export const PEEK_JOURNEY_ITEMS: PeekJourneyItem[] = [
   },
 ];
 
-interface PeekJourneySectionProps {
-  onOpenLightbox: (index: number) => void;
-}
+export const PeekJourneySection: React.FC = () => {
+  const [poppedIndex, setPoppedIndex] = useState<number | null>(null);
 
-export const PeekJourneySection: React.FC<PeekJourneySectionProps> = ({ onOpenLightbox }) => {
+  useEffect(() => {
+    if (poppedIndex === null) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPoppedIndex(null);
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if ((e.target as HTMLElement | null)?.closest('.peek-card')) return;
+      setPoppedIndex(null);
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [poppedIndex]);
+
   return (
     <section id="peek" className="editorial-section peek-section">
       <div className="container">
@@ -102,26 +120,34 @@ export const PeekJourneySection: React.FC<PeekJourneySectionProps> = ({ onOpenLi
           <h2 className="section-display peek-title">A PEAK IN TO YOUR BINGE JOURNEY</h2>
         </div>
 
-        <div className="peek-gallery-grid" role="list" aria-label="App screen previews">
-          {PEEK_JOURNEY_ITEMS.map((item, idx) => (
-            <button
-              key={item.id}
-              type="button"
-              role="listitem"
-              className="peek-card"
-              aria-label={`Enlarge ${item.title}`}
-              onClick={() => onOpenLightbox(idx)}
-            >
-              <div className="peek-card-media">
-                <img
-                  src={item.src}
-                  alt={item.alt}
-                  className="peek-card-img"
-                  loading={idx < 4 ? 'eager' : 'lazy'}
-                />
-              </div>
-            </button>
-          ))}
+        <div
+          className={`peek-gallery-grid ${poppedIndex !== null ? 'has-popped' : ''}`}
+          role="list"
+          aria-label="App screen previews"
+        >
+          {PEEK_JOURNEY_ITEMS.map((item, idx) => {
+            const isPopped = poppedIndex === idx;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="listitem"
+                aria-pressed={isPopped}
+                className={`peek-card ${isPopped ? 'is-popped' : ''}`}
+                aria-label={isPopped ? `Restore ${item.title}` : `Pop out ${item.title}`}
+                onClick={() => setPoppedIndex((curr) => (curr === idx ? null : idx))}
+              >
+                <div className="peek-card-media">
+                  <img
+                    src={item.src}
+                    alt={item.alt}
+                    className="peek-card-img"
+                    loading={idx < 4 ? 'eager' : 'lazy'}
+                  />
+                </div>
+              </button>
+            );
+          })}
         </div>
       </div>
     </section>
