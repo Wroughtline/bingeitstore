@@ -2,12 +2,6 @@ import React from 'react';
 import type { HealthStatus, LicenseRecord, Plan } from '../lib/storeApi';
 import { CheckIcon, GiftIcon, ShieldIcon, UsersIcon } from './Icons';
 
-const IDENTITY_FEATURES = [
-  'Google or verified email sign-in',
-  'Personal referral code & dashboard',
-  'Zero ads or tracking telemetry',
-];
-
 interface PricingSectionProps {
   plan: Plan;
   health: HealthStatus | null;
@@ -91,36 +85,6 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
         </div>
 
         <div className="tiers-grid">
-          <article className="tier-card tier-card--glass">
-            <div>
-              <h3 className="tier-name">BINGEIT ID</h3>
-              <div className="tier-price-row tabular-nums">
-                <span className="tier-price">₹0</span>
-                <span className="tier-cycle">/ ACCOUNT</span>
-              </div>
-              <p className="tier-summary">
-                Create your verified ID and track devices, keys, and referrals in Dashboard.
-              </p>
-              <ul className="tier-list">
-                {IDENTITY_FEATURES.map((feat) => (
-                  <li key={feat}>
-                    <CheckIcon size={15} />
-                    <span>{feat}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <button
-              type="button"
-              className="btn btn-glass btn-lg"
-              style={{ width: '100%' }}
-              onClick={hasSession ? onOpenDashboard : onSignIn}
-            >
-              {hasSession ? 'OPEN DASHBOARD' : 'SIGN IN / SIGN UP'}
-            </button>
-          </article>
-
           <article className="tier-card tier-card--growth">
             <div>
               <h3 className="tier-name">

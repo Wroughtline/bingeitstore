@@ -743,17 +743,21 @@ main > :not(.portal-track) {
 
 .tiers-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1.25rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.95rem;
+  max-width: 40rem;
+  margin: 0 auto;
   align-items: stretch;
 }
 
 .tier-card {
-  padding: 1.5rem;
+  min-width: 0;
+  padding: 1.15rem 1.2rem;
+  border-radius: 16px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 1.25rem;
+  gap: 0.95rem;
   transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
 }
 
@@ -773,8 +777,6 @@ main > :not(.portal-track) {
   background: #FFFFFF;
   color: #111111;
   border: 1px solid rgba(255, 255, 255, 0.35);
-  transform: scale(1.04);
-  z-index: 2;
 }
 
 .tier-label {
@@ -787,7 +789,7 @@ main > :not(.portal-track) {
 
 .tier-name {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 1.05rem;
   font-weight: 900;
   letter-spacing: -0.02em;
 }
@@ -795,19 +797,19 @@ main > :not(.portal-track) {
 .tier-price-row {
   display: flex;
   align-items: baseline;
-  gap: 0.55rem;
-  margin: 0.75rem 0 0.5rem;
+  gap: 0.5rem;
+  margin: 0.55rem 0 0.4rem;
 }
 
 .tier-price {
-  font-size: clamp(2.1rem, 3.4vw, 2.85rem);
+  font-size: clamp(1.7rem, 2.6vw, 2.2rem);
   font-weight: 900;
   letter-spacing: -0.04em;
   line-height: 1;
 }
 
 .tier-cycle {
-  font-size: 0.6875rem;
+  font-size: 0.64rem;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -819,10 +821,11 @@ main > :not(.portal-track) {
 }
 
 .tier-summary {
-  margin: 0 0 1rem;
-  font-size: 0.9375rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.84rem;
   font-weight: 300;
   color: var(--muted);
+  line-height: 1.48;
 }
 
 .tier-card--growth .tier-summary {
@@ -835,20 +838,30 @@ main > :not(.portal-track) {
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
+  gap: 0.42rem;
 }
 
 .tier-list li {
   display: flex;
   align-items: flex-start;
-  gap: 0.55rem;
-  font-size: 0.875rem;
+  gap: 0.45rem;
+  font-size: 0.79rem;
   font-weight: 300;
+  line-height: 1.42;
 }
 
 .tier-list svg {
   flex-shrink: 0;
-  margin-top: 0.2rem;
+  margin-top: 0.16rem;
+}
+
+.tiers-grid .btn-lg {
+  min-height: 40px;
+  padding: 0.45rem 0.95rem;
+  font-size: 0.7rem;
+  line-height: 1.25;
+  white-space: normal;
+  text-align: center;
 }
 
 /* ============================================================
@@ -1313,8 +1326,8 @@ main > :not(.portal-track) {
     grid-template-columns: 1fr;
   }
   .tiers-grid {
-    grid-template-columns: 1fr;
-    gap: 1.15rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
   }
   .portal-stage {
     padding-top: 4.75rem;
@@ -2823,35 +2836,57 @@ input:focus-visible {
     min-height: 7.5rem;
   }
   .tiers-grid {
-    gap: 0.95rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
   }
   .tier-card {
-    padding: 1.05rem 1.1rem;
-    gap: 0.9rem;
+    padding: 0.78rem 0.72rem;
+    border-radius: 13px;
+    gap: 0.65rem;
   }
   .tier-name {
-    font-size: 1.05rem;
+    font-size: 0.8rem;
+    line-height: 1.15;
   }
   .tier-price-row {
-    margin: 0.5rem 0 0.35rem;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.35rem;
+    margin: 0.35rem 0 0.28rem;
   }
   .tier-price {
-    font-size: 1.85rem;
+    font-size: 1.38rem;
   }
   .tier-cycle {
-    font-size: 0.62rem;
+    font-size: 0.54rem;
+    letter-spacing: 0.08em;
+    line-height: 1.25;
   }
   .tier-summary {
-    margin-bottom: 0.75rem;
-    font-size: 0.825rem;
-    line-height: 1.48;
+    margin-bottom: 0.55rem;
+    font-size: 0.71rem;
+    line-height: 1.38;
   }
   .tier-list {
-    gap: 0.42rem;
+    gap: 0.32rem;
   }
   .tier-list li {
-    font-size: 0.79rem;
-    line-height: 1.45;
+    gap: 0.35rem;
+    font-size: 0.6875rem;
+    line-height: 1.35;
+  }
+  .tier-list svg {
+    width: 12px;
+    height: 12px;
+    margin-top: 0.14rem;
+  }
+  .tiers-grid .btn {
+    min-height: 36px;
+    padding: 0.42rem 0.5rem;
+    font-size: 0.59rem;
+    letter-spacing: 0.07em;
+    line-height: 1.2;
+    white-space: normal;
+    text-align: center;
   }
   .portal-box {
     padding: 1rem 1.05rem;
