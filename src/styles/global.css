@@ -7,6 +7,10 @@
 
 main {
   position: relative;
+}
+
+main > :not(.portal-track) {
+  position: relative;
   z-index: 2;
 }
 
@@ -95,6 +99,7 @@ main {
   -webkit-backdrop-filter: blur(16px);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   pointer-events: auto;
+  will-change: transform;
 }
 
 .nav-inner {
@@ -179,6 +184,7 @@ main {
   font-weight: 700;
   letter-spacing: 0.2em;
   text-transform: uppercase;
+  white-space: nowrap;
   transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
@@ -354,6 +360,7 @@ main {
 .portal-stage {
   position: sticky;
   top: 0;
+  z-index: 80;
   height: 100vh;
   min-height: 100svh;
   width: 100%;
@@ -363,6 +370,7 @@ main {
   align-items: center;
   justify-content: flex-end;
   padding: 4.75rem 1.5rem 1.5rem;
+  pointer-events: none;
 }
 
 .portal-panel {
@@ -434,6 +442,7 @@ main {
   letter-spacing: 0.2em;
   text-transform: uppercase;
   cursor: pointer;
+  pointer-events: auto;
   transition: color 0.2s ease, border-color 0.2s ease;
 }
 
@@ -479,6 +488,7 @@ main {
   }
   .portal-stage {
     position: relative;
+    z-index: 10;
     min-height: 100svh;
   }
   .portal-panel,

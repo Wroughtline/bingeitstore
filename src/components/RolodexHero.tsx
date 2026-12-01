@@ -18,6 +18,7 @@ export const RolodexHero: React.FC<RolodexHeroProps> = ({
   onPrimaryAction,
 }) => {
   const trackRef = useRef<HTMLElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const panelLeftRef = useRef<HTMLDivElement>(null);
   const panelRightRef = useRef<HTMLDivElement>(null);
   const wordmarkRef = useRef<HTMLDivElement>(null);
@@ -34,11 +35,17 @@ export const RolodexHero: React.FC<RolodexHeroProps> = ({
     let rafId = 0;
 
     const applyProgress = (progress: number) => {
+      const curtainsCleared = progress >= 0.96;
+      if (stageRef.current) {
+        stageRef.current.style.zIndex = curtainsCleared ? '10' : '80';
+      }
       if (panelLeftRef.current) {
         panelLeftRef.current.style.transform = `translate3d(${(-105 * progress).toFixed(2)}%, 0, 0)`;
+        panelLeftRef.current.style.pointerEvents = curtainsCleared ? 'none' : 'auto';
       }
       if (panelRightRef.current) {
         panelRightRef.current.style.transform = `translate3d(${(105 * progress).toFixed(2)}%, 0, 0)`;
+        panelRightRef.current.style.pointerEvents = curtainsCleared ? 'none' : 'auto';
       }
 
       if (wordmarkRef.current) {
@@ -99,7 +106,7 @@ export const RolodexHero: React.FC<RolodexHeroProps> = ({
   }, []);
 
   function openPortal() {
-    const targetY = Math.round((window.innerHeight || 800) * 1.15);
+    const targetY = Math.ceil((window.innerHeight || 800) * 1.15);
     window.scrollTo({ top: targetY, behavior: 'smooth' });
   }
 
@@ -107,7 +114,7 @@ export const RolodexHero: React.FC<RolodexHeroProps> = ({
     <section ref={trackRef} className="portal-track" aria-label="BingeIt entrance">
       <h1 className="sr-only">bingeIT — Cinematic Cross-Platform Streaming Client</h1>
 
-      <div className="portal-stage">
+      <div ref={stageRef} className="portal-stage">
         <div ref={panelLeftRef} className="portal-panel portal-panel--left" aria-hidden="true" />
         <div ref={panelRightRef} className="portal-panel portal-panel--right" aria-hidden="true" />
 

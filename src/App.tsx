@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AuthActionPage } from './components/AuthActionPage';
 import { AuthModal } from './components/AuthModal';
 import { BackgroundVideo } from './components/BackgroundVideo';
@@ -92,6 +92,7 @@ export function App() {
   const [pendingOfferAfterAuth, setPendingOfferAfterAuth] = useState(false);
   const [checkoutPlan, setCheckoutPlan] = useState<Plan | null>(null);
   const [pendingCheckoutPlan, setPendingCheckoutPlan] = useState<Plan | null>(null);
+  const headerRef = useRef<HTMLElement | null>(null);
 
   const [pendingRedeemCode, setPendingRedeemCode] = useState<string>(() => {
     if (typeof window === 'undefined') return '';
@@ -170,6 +171,141 @@ export function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [mobileMenuOpen]);
+
+  useEffect(() => {
+    const headerEl = headerRef.current;
+    if (!headerEl) return;
+
+    const resetHeader = (animated = false) => {
+      headerEl.style.transition = animated
+        ? 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)'
+        : 'none';
+      headerEl.style.transform = '';
+      headerEl.style.pointerEvents = '';
+    };
+
+    if (route !== '/' || mobileMenuOpen) {
+      resetHeader(false);
+      return;
+    }
+
+    let rafId = 0;
+    let lastScrollY = Math.max(window.scrollY || window.pageYOffset || 0, 0);
+    let currentOffset = 0;
+    let upAccum = 0;
+    let isRevealedByUpScroll = false;
+    let initialized = false;
+
+    const getClampedScrollY = () => {
+      const raw = window.scrollY || window.pageYOffset || 0;
+      const maxScroll = Math.max(
+        document.documentElement.scrollHeight - window.innerHeight,
+        0
+      );
+      return Math.min(Math.max(raw, 0), maxScroll);
+    };
+
+    const syncHeaderPosition = () => {
+      rafId = 0;
+      const stageEl = document.querySelector<HTMLElement>('.portal-stage');
+      const scrollY = getClampedScrollY();
+
+      if (!stageEl) {
+        currentOffset = 0;
+        upAccum = 0;
+        isRevealedByUpScroll = false;
+        lastScrollY = scrollY;
+        initialized = true;
+        resetHeader(false);
+        return;
+      }
+
+      const stageTop = stageEl.getBoundingClientRect().top;
+      if (stageTop >= 0) {
+        currentOffset = 0;
+        upAccum = 0;
+        isRevealedByUpScroll = false;
+        lastScrollY = scrollY;
+        initialized = true;
+        resetHeader(false);
+        return;
+      }
+
+      const delta = scrollY - lastScrollY;
+      lastScrollY = scrollY;
+      const hideDistance = headerEl.offsetHeight + 4;
+
+      if (!initialized) {
+        initialized = true;
+        currentOffset = Math.max(stageTop, -hideDistance);
+        headerEl.style.transition = 'none';
+        headerEl.style.transform = `translate3d(0, ${currentOffset}px, 0)`;
+        headerEl.style.pointerEvents = currentOffset <= -headerEl.offsetHeight ? 'none' : '';
+        return;
+      }
+
+      if (delta < 0) {
+        // Reveal the full banner immediately whenever the user scrolls up past the portal.
+        upAccum += -delta;
+        if (upAccum >= 2 && (!isRevealedByUpScroll || currentOffset !== 0)) {
+          isRevealedByUpScroll = true;
+          currentOffset = 0;
+          resetHeader(true);
+        }
+        return;
+      }
+
+      if (delta > 0) {
+        upAccum = 0;
+        isRevealedByUpScroll = false;
+        currentOffset = Math.max(currentOffset - delta, stageTop, -hideDistance);
+        headerEl.style.transition = 'none';
+        headerEl.style.transform = `translate3d(0, ${currentOffset}px, 0)`;
+        headerEl.style.pointerEvents = currentOffset <= -headerEl.offsetHeight ? 'none' : '';
+      }
+    };
+
+    const onScroll = () => {
+      syncHeaderPosition();
+      if (!rafId) {
+        rafId = requestAnimationFrame(syncHeaderPosition);
+      }
+    };
+
+    const onResize = () => {
+      const stageEl = document.querySelector<HTMLElement>('.portal-stage');
+      const scrollY = getClampedScrollY();
+      lastScrollY = scrollY;
+      if (!stageEl) {
+        currentOffset = 0;
+        isRevealedByUpScroll = false;
+        resetHeader(false);
+        return;
+      }
+      const stageTop = stageEl.getBoundingClientRect().top;
+      if (stageTop >= 0 || isRevealedByUpScroll) {
+        currentOffset = 0;
+        resetHeader(false);
+        return;
+      }
+      const hideDistance = headerEl.offsetHeight + 4;
+      currentOffset = Math.max(currentOffset, stageTop, -hideDistance);
+      headerEl.style.transition = 'none';
+      headerEl.style.transform = `translate3d(0, ${currentOffset}px, 0)`;
+      headerEl.style.pointerEvents = currentOffset <= -headerEl.offsetHeight ? 'none' : '';
+    };
+
+    syncHeaderPosition();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onResize, { passive: true });
+
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onResize);
+      if (rafId) cancelAnimationFrame(rafId);
+      resetHeader(false);
+    };
+  }, [route, mobileMenuOpen]);
 
   useEffect(() => {
     const isAdminRoute = route === '/pass-gen' || route === '/admin';
@@ -320,7 +456,7 @@ export function App() {
         </>
       )}
 
-      <header className="site-header">
+      <header ref={headerRef} className="site-header">
         <div className="nav-inner">
           <a
             href="/"
@@ -344,7 +480,7 @@ export function App() {
                 navigateTo('/#showcase');
               }}
             >
-              SHOWCASE
+              HOW TO BINGE ?
             </a>
             <a
               href="/#pricing"
@@ -446,7 +582,7 @@ export function App() {
                 navigateTo('/#showcase');
               }}
             >
-              SHOWCASE
+              HOW TO BINGE ?
             </a>
             <a
               href="/#pricing"
@@ -657,7 +793,7 @@ export function App() {
                   navigateTo('/#showcase');
                 }}
               >
-                SHOWCASE
+                HOW TO BINGE ?
               </a>
               <a
                 href="/#pricing"
