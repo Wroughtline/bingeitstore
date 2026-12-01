@@ -152,7 +152,7 @@ export const RolodexHero: React.FC<RolodexHeroProps> = ({
           </p>
 
           <div className="hero-controls">
-            <a href="#showcase" className="btn btn-glass">
+            <a href="#peek" className="btn btn-glass">
               EXPLORE
             </a>
             <button

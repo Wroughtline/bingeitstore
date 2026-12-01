@@ -6,6 +6,9 @@ export interface CaptureItem {
   src: string;
   alt: string;
   objectPosition?: string;
+  hub?: string;
+  label?: string;
+  caption?: string;
 }
 
 export const CaptureShowcase: React.FC = () => {

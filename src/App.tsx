@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AuthActionPage } from './components/AuthActionPage';
 import { AuthModal } from './components/AuthModal';
 import { BackgroundVideo } from './components/BackgroundVideo';
+import { CaptureLightbox } from './components/CaptureLightbox';
 import { CaptureShowcase } from './components/CaptureShowcase';
 import { CheckoutModal } from './components/CheckoutModal';
 import { DownloadsPanel } from './components/DownloadsPanel';
@@ -15,6 +16,7 @@ import {
 import { NativeAuthPage } from './components/NativeAuthPage';
 import { OfferClaimModal } from './components/OfferClaimModal';
 import { PassGeneratorPage } from './components/PassGeneratorPage';
+import { PEEK_JOURNEY_ITEMS, PeekJourneySection } from './components/PeekJourneySection';
 import { PricingSection } from './components/PricingSection';
 import { RolodexHero } from './components/RolodexHero';
 import { ScrollVortex } from './components/ScrollVortex';
@@ -92,6 +94,7 @@ export function App() {
   const [pendingOfferAfterAuth, setPendingOfferAfterAuth] = useState(false);
   const [checkoutPlan, setCheckoutPlan] = useState<Plan | null>(null);
   const [pendingCheckoutPlan, setPendingCheckoutPlan] = useState<Plan | null>(null);
+  const [peekLightboxIndex, setPeekLightboxIndex] = useState<number | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
 
   const [pendingRedeemCode, setPendingRedeemCode] = useState<string>(() => {
@@ -473,6 +476,16 @@ export function App() {
 
           <nav className="nav-links" aria-label="Primary">
             <a
+              href="/#peek"
+              className="nav-link"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('/#peek');
+              }}
+            >
+              PREVIEW
+            </a>
+            <a
               href="/#showcase"
               className="nav-link"
               onClick={(e) => {
@@ -574,6 +587,16 @@ export function App() {
 
         {mobileMenuOpen && (
           <nav id="mobile-nav-drawer" className="mobile-nav-drawer" aria-label="Mobile navigation">
+            <a
+              href="/#peek"
+              className="mobile-nav-link"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('/#peek');
+              }}
+            >
+              A PEEK IN TO BINGE JOURNEY
+            </a>
             <a
               href="/#showcase"
               className="mobile-nav-link"
@@ -685,6 +708,8 @@ export function App() {
               }}
             />
 
+            <PeekJourneySection onOpenLightbox={setPeekLightboxIndex} />
+
             <CaptureShowcase />
 
             <PricingSection
@@ -785,6 +810,16 @@ export function App() {
           <div className="footer-grid">
             <span>BINGEIT · MACOS · WINDOWS · ANDROID</span>
             <nav className="footer-links" aria-label="Footer">
+              <a
+                href="/#peek"
+                className="footer-link"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo('/#peek');
+                }}
+              >
+                APP PREVIEW
+              </a>
               <a
                 href="/#showcase"
                 className="footer-link"
@@ -909,6 +944,28 @@ export function App() {
           syncPortalState(session);
         }}
         onNavigatePolicy={navigateTo}
+      />
+
+      <CaptureLightbox
+        item={peekLightboxIndex !== null ? PEEK_JOURNEY_ITEMS[peekLightboxIndex] ?? null : null}
+        counterLabel={
+          peekLightboxIndex !== null
+            ? `${String(peekLightboxIndex + 1).padStart(2, '0')} / ${String(
+                PEEK_JOURNEY_ITEMS.length
+              ).padStart(2, '0')}`
+            : undefined
+        }
+        onPrev={() =>
+          setPeekLightboxIndex((idx) =>
+            idx === null ? null : (idx - 1 + PEEK_JOURNEY_ITEMS.length) % PEEK_JOURNEY_ITEMS.length
+          )
+        }
+        onNext={() =>
+          setPeekLightboxIndex((idx) =>
+            idx === null ? null : (idx + 1) % PEEK_JOURNEY_ITEMS.length
+          )
+        }
+        onClose={() => setPeekLightboxIndex(null)}
       />
     </>
   );
