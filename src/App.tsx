@@ -6,6 +6,7 @@ import { CaptureLightbox } from './components/CaptureLightbox';
 import { CaptureShowcase } from './components/CaptureShowcase';
 import { CheckoutModal } from './components/CheckoutModal';
 import { DownloadsPanel } from './components/DownloadsPanel';
+import { FussSection } from './components/FussSection';
 import { BrandMark, CloseIcon, DashboardIcon, MenuIcon, PlatformIcon } from './components/Icons';
 import {
   LEGAL_ROUTES,
@@ -595,7 +596,7 @@ export function App() {
                 navigateTo('/#peek');
               }}
             >
-              A PEEK IN TO BINGE JOURNEY
+              A PEAK IN TO YOUR BINGE JOURNEY
             </a>
             <a
               href="/#showcase"
@@ -695,18 +696,9 @@ export function App() {
       <main id="main-content">
         {route === '/' ? (
           <>
-            <RolodexHero
-              offerDays={offerDays}
-              offerActive={offerActive}
-              hasActiveLicense={hasActiveLicense}
-              onPrimaryAction={() => {
-                if (hasActiveLicense) {
-                  navigateTo('/dashboard');
-                } else {
-                  openOfferFlow();
-                }
-              }}
-            />
+            <RolodexHero />
+
+            <FussSection />
 
             <PeekJourneySection onOpenLightbox={setPeekLightboxIndex} />
 

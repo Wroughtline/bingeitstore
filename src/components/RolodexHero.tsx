@@ -1,22 +1,10 @@
 import React, { useEffect, useRef } from 'react';
 
-interface RolodexHeroProps {
-  offerDays?: number;
-  offerActive?: boolean;
-  hasActiveLicense: boolean;
-  onPrimaryAction: () => void;
-}
-
 /**
  * Scroll-driven split-curtain portal entrance ("binge" / "IT") that opens
- * on scroll to reveal the portal background, emerging posters, and Hero dock.
+ * on scroll to reveal the live cosmos portal background and swirling posters.
  */
-export const RolodexHero: React.FC<RolodexHeroProps> = ({
-  offerDays = 15,
-  offerActive = true,
-  hasActiveLicense,
-  onPrimaryAction,
-}) => {
+export const RolodexHero: React.FC = () => {
   const trackRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const panelLeftRef = useRef<HTMLDivElement>(null);
@@ -24,7 +12,6 @@ export const RolodexHero: React.FC<RolodexHeroProps> = ({
   const wordmarkRef = useRef<HTMLDivElement>(null);
   const bingeRef = useRef<HTMLImageElement>(null);
   const itRef = useRef<HTMLImageElement>(null);
-  const dockRef = useRef<HTMLDivElement>(null);
   const cueRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -61,12 +48,6 @@ export const RolodexHero: React.FC<RolodexHeroProps> = ({
       }
       if (itRef.current) {
         itRef.current.style.transform = `translate3d(${splitX.toFixed(2)}%, 0, 0)`;
-      }
-
-      if (dockRef.current) {
-        const dockOpacity = Math.min(1, Math.max(0, (progress - 0.22) / 0.45));
-        dockRef.current.style.opacity = dockOpacity.toFixed(3);
-        dockRef.current.style.pointerEvents = dockOpacity > 0.2 ? 'auto' : 'none';
       }
 
       if (cueRef.current) {
@@ -145,29 +126,6 @@ export const RolodexHero: React.FC<RolodexHeroProps> = ({
           <span>SCROLL TO ENTER</span>
           <span className="portal-cue-arrow" aria-hidden="true">↓</span>
         </button>
-
-        <div ref={dockRef} className="hero-dock">
-          <p className="hero-tagline">
-            AD-FREE NATIVE STREAMING FOR MACOS, WINDOWS &amp; ANDROID
-          </p>
-
-          <div className="hero-controls">
-            <a href="#peek" className="btn btn-glass">
-              EXPLORE
-            </a>
-            <button
-              type="button"
-              className="btn btn-bronze"
-              onClick={onPrimaryAction}
-            >
-              {hasActiveLicense
-                ? 'OPEN DASHBOARD'
-                : offerActive
-                  ? `FREE ${offerDays}-DAY PASS (DEC 1–15)`
-                  : 'SIGN IN TO BINGEIT'}
-            </button>
-          </div>
-        </div>
       </div>
     </section>
   );

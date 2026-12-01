@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
+import React from 'react';
 import type { CaptureItem } from './CaptureShowcase';
-import { ChevronLeftIcon, ChevronRightIcon, ExpandIcon } from './Icons';
 
 export interface PeekJourneyItem extends CaptureItem {
   hub: string;
@@ -12,7 +11,7 @@ export const PEEK_JOURNEY_ITEMS: PeekJourneyItem[] = [
   {
     id: 'netflix-home',
     hub: 'NETFLIX HUB',
-    label: 'Netflix Hero',
+    label: 'Featured Hero & Resume',
     title: 'Featured Spotlight & Continue Watching',
     src: '/previews/01-netflix-home.jpg',
     alt: 'BingeIt Netflix hub showing featured movie hero banner, genre filters, and Continue Watching row',
@@ -22,7 +21,7 @@ export const PEEK_JOURNEY_ITEMS: PeekJourneyItem[] = [
   {
     id: 'prime-showcase',
     hub: 'PRIME VIDEO',
-    label: 'Prime Showcase',
+    label: 'Widescreen Showcase',
     title: 'Widescreen Showcase & Synced Queue',
     src: '/previews/02-prime-showcase.jpg',
     alt: 'BingeIt Prime Video hub showing widescreen showcase banner, category tabs, and Continue Watching carousel',
@@ -32,7 +31,7 @@ export const PEEK_JOURNEY_ITEMS: PeekJourneyItem[] = [
   {
     id: 'trending-discovery',
     hub: 'SMART DISCOVERY',
-    label: 'Match & Top 10',
+    label: 'Trending & Top 10',
     title: 'Worldwide Trending & Taste Matches',
     src: '/previews/03-trending-discovery.jpg',
     alt: 'BingeIt discovery screen with Trending Worldwide percentages, taste-matched rows, and Top 10 movies',
@@ -52,7 +51,7 @@ export const PEEK_JOURNEY_ITEMS: PeekJourneyItem[] = [
   {
     id: 'hotstar-rows',
     hub: 'HOTSTAR HUB',
-    label: 'Hotstar Genres',
+    label: 'Genre Shelves & Ratings',
     title: 'Genre Shelves & IMDb Runtime Strip',
     src: '/previews/05-hotstar-rows.jpg',
     alt: 'BingeIt Hotstar hub showing Comedy Movies, Horror stories, and Korean shelves with IMDb ratings and durations',
@@ -62,7 +61,7 @@ export const PEEK_JOURNEY_ITEMS: PeekJourneyItem[] = [
   {
     id: 'korean-library',
     hub: 'K-DRAMA GRID',
-    label: 'Korean Series',
+    label: 'Korean Series Grid',
     title: 'Full Grid Library & Season Counts',
     src: '/previews/06-korean-library.jpg',
     alt: 'BingeIt Korean series full grid showing drama posters with release year and season counts',
@@ -72,7 +71,7 @@ export const PEEK_JOURNEY_ITEMS: PeekJourneyItem[] = [
   {
     id: 'anime-tv-rails',
     hub: 'TV & ANIME',
-    label: 'Anime & TV',
+    label: 'Anime & Binge TV',
     title: 'Anime, Binge-Worthy TV & Drama Rails',
     src: '/previews/07-anime-tv-rails.jpg',
     alt: 'BingeIt Prime hub displaying Anime, Binge-worthy TV, and Drama Series rows with IMDb badges',
@@ -82,7 +81,7 @@ export const PEEK_JOURNEY_ITEMS: PeekJourneyItem[] = [
   {
     id: 'series-browser',
     hub: 'DEEP CATALOG',
-    label: 'Series Wall',
+    label: 'Global Series Wall',
     title: 'High-Density Global Series Browser',
     src: '/previews/08-series-browser.jpg',
     alt: 'BingeIt complete series catalog wall displaying global and Indian web series posters',
@@ -96,120 +95,33 @@ interface PeekJourneySectionProps {
 }
 
 export const PeekJourneySection: React.FC<PeekJourneySectionProps> = ({ onOpenLightbox }) => {
-  const [activeIndex, setActiveIndex] = useState(0);
-  const current = PEEK_JOURNEY_ITEMS[activeIndex] ?? PEEK_JOURNEY_ITEMS[0];
-  const stepText = `${String(activeIndex + 1).padStart(2, '0')} / ${String(
-    PEEK_JOURNEY_ITEMS.length
-  ).padStart(2, '0')}`;
-
-  function showPrev() {
-    setActiveIndex((idx) => (idx - 1 + PEEK_JOURNEY_ITEMS.length) % PEEK_JOURNEY_ITEMS.length);
-  }
-
-  function showNext() {
-    setActiveIndex((idx) => (idx + 1) % PEEK_JOURNEY_ITEMS.length);
-  }
-
   return (
     <section id="peek" className="editorial-section peek-section">
       <div className="container">
         <div className="section-header-block peek-header">
-          <div className="peek-header-copy">
-            <span className="pill peek-eyebrow">IN-APP PREVIEW · 08 SCREENS</span>
-            <h2 className="section-display peek-title">A PEEK IN TO BINGE JOURNEY</h2>
-          </div>
-          <p className="section-lead peek-lead">
-            Unified Netflix, Prime Video, Disney+, and Hotstar hubs inside one native client—click any screen to inspect.
-          </p>
+          <h2 className="section-display peek-title">A PEAK IN TO YOUR BINGE JOURNEY</h2>
         </div>
 
-        <div className="peek-workspace">
-          <div className="glass-card peek-stage">
-            <div className="peek-stage-bar">
-              <div className="peek-stage-meta">
-                <span className="peek-hub-tag">{current.hub}</span>
-                <span className="mono peek-step-counter">{stepText}</span>
-              </div>
-
-              <div className="peek-stage-controls">
-                <button
-                  type="button"
-                  className="icon-btn peek-ctrl-btn"
-                  aria-label="Previous app screen"
-                  onClick={showPrev}
-                >
-                  <ChevronLeftIcon size={15} />
-                </button>
-                <button
-                  type="button"
-                  className="icon-btn peek-ctrl-btn"
-                  aria-label="Next app screen"
-                  onClick={showNext}
-                >
-                  <ChevronRightIcon size={15} />
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-glass peek-expand-btn"
-                  onClick={() => onOpenLightbox(activeIndex)}
-                >
-                  <ExpandIcon size={14} />
-                  <span>EXPAND</span>
-                </button>
-              </div>
-            </div>
-
+        <div className="peek-gallery-grid" role="list" aria-label="App screen previews">
+          {PEEK_JOURNEY_ITEMS.map((item, idx) => (
             <button
+              key={item.id}
               type="button"
-              className="peek-stage-media-btn"
-              aria-label={`Inspect ${current.title} full screen`}
-              onClick={() => onOpenLightbox(activeIndex)}
+              role="listitem"
+              className="peek-card"
+              aria-label={`Enlarge ${item.title}`}
+              onClick={() => onOpenLightbox(idx)}
             >
-              <img
-                src={current.src}
-                alt={current.alt}
-                className="peek-stage-img"
-                loading="eager"
-              />
-            </button>
-
-            <div className="peek-stage-caption">
-              <div>
-                <h3 className="peek-stage-title">{current.title}</h3>
-                <p className="peek-stage-desc">{current.caption}</p>
+              <div className="peek-card-media">
+                <img
+                  src={item.src}
+                  alt={item.alt}
+                  className="peek-card-img"
+                  loading={idx < 4 ? 'eager' : 'lazy'}
+                />
               </div>
-              <span className="peek-zoom-hint">CLICK TO EXPAND</span>
-            </div>
-          </div>
-
-          <div className="peek-thumb-grid" role="list" aria-label="App screen previews">
-            {PEEK_JOURNEY_ITEMS.map((item, idx) => {
-              const isActive = idx === activeIndex;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="listitem"
-                  aria-pressed={isActive}
-                  className={`peek-thumb ${isActive ? 'is-active' : ''}`}
-                  onClick={() => setActiveIndex(idx)}
-                >
-                  <div className="peek-thumb-media">
-                    <img
-                      src={item.src}
-                      alt={item.label}
-                      className="peek-thumb-img"
-                      loading="lazy"
-                    />
-                  </div>
-                  <div className="peek-thumb-foot">
-                    <span className="mono peek-thumb-num">{String(idx + 1).padStart(2, '0')}</span>
-                    <span className="peek-thumb-label">{item.label}</span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+            </button>
+          ))}
         </div>
       </div>
     </section>
