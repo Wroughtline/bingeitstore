@@ -45,7 +45,7 @@ export const ReferralHub: React.FC<ReferralHubProps> = ({
       setApplyMsg(
         res.settled
           ? `Referral linked! ${res.bonusDays > 0 ? `+${res.bonusDays} bonus days added to your subscription.` : 'Referrer reward credited.'}`
-          : 'Referral linked! Rewards unlock automatically once your email & pass are verified.'
+          : 'Referral linked! Free 15-day launch passes stay capped at 15 days — your inviter earns bonus days once you activate a Paid Pass or Pass Key.'
       );
       setFriendCode('');
     } catch (err) {
@@ -60,21 +60,30 @@ export const ReferralHub: React.FC<ReferralHubProps> = ({
       <div className="dash-card-head">
         <div>
           <span className="dash-kicker">REFERRAL PROGRAM</span>
-          <h2 className="dash-card-title">INVITE FRIENDS · EARN FREE DAYS</h2>
+          <h2 className="dash-card-title">INVITE FRIENDS · EARN ON UPGRADES</h2>
         </div>
         <span className="pill pill-bronze tabular-nums">
           <UsersIcon size={13} />
-          +{referrals.referrerBonusDays}D PER FRIEND
+          +{referrals.referrerBonusDays}D / {referrals.requiresPaidUpgrade !== false ? 'PAID FRIEND' : 'FRIEND'}
         </span>
       </div>
 
       <p className="dash-muted-copy" style={{ marginBottom: 14 }}>
-        Share your link below. Each verified friend who claims the pass earns you{' '}
-        <strong style={{ color: '#fff' }}>+{referrals.referrerBonusDays} bonus days</strong>
-        {referrals.refereeBonusDays > 0 ? (
-          <> and gives them <strong style={{ color: '#fff' }}>+{referrals.refereeBonusDays} extra days</strong></>
-        ) : null}{' '}
-        (up to {referrals.maxReferrals} rewarded invites).
+        {referrals.requiresPaidUpgrade !== false ? (
+          <>
+            Share your link below. When a friend activates a <strong style={{ color: '#fff' }}>Paid Pass or Pass Key</strong>, you earn{' '}
+            <strong style={{ color: '#fff' }}>+{referrals.referrerBonusDays} bonus days</strong> (up to {referrals.maxReferrals} rewarded invites). Free 15-day launch claims stay strictly capped at 15 days.
+          </>
+        ) : (
+          <>
+            Share your link below. Each verified friend earns you{' '}
+            <strong style={{ color: '#fff' }}>+{referrals.referrerBonusDays} bonus days</strong>
+            {referrals.refereeBonusDays > 0 ? (
+              <> and gives them <strong style={{ color: '#fff' }}>+{referrals.refereeBonusDays} extra days</strong></>
+            ) : null}{' '}
+            (up to {referrals.maxReferrals} rewarded invites).
+          </>
+        )}
       </p>
 
       {referrals.blocked && (
@@ -188,8 +197,20 @@ export const ReferralHub: React.FC<ReferralHubProps> = ({
                     })}
                   </div>
                 </div>
-                <span className={`pill tabular-nums ${entry.status === 'rewarded' ? 'pill-ok' : 'pill-warn'}`}>
-                  {entry.status === 'rewarded' ? `+${entry.rewardDays}D EARNED` : 'PENDING VERIFICATION'}
+                <span
+                  className={`pill tabular-nums ${
+                    entry.status === 'rewarded'
+                      ? 'pill-ok'
+                      : entry.status === 'awaiting_upgrade'
+                        ? 'pill-bronze'
+                        : 'pill-warn'
+                  }`}
+                >
+                  {entry.status === 'rewarded'
+                    ? `+${entry.rewardDays}D EARNED`
+                    : entry.status === 'awaiting_upgrade'
+                      ? '15D CLAIMED · AWAITING PAID UPGRADE'
+                      : 'PENDING VERIFICATION'}
                 </span>
               </div>
             ))}

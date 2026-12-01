@@ -7,10 +7,14 @@ import {
   canonicalizeEmail,
   generateLicenseKey,
   generateReferralCode,
+  isDisposableEmail,
+  isLoopbackIp,
   maskEmail,
   maskIp,
   sha256Hex,
 } from '../lib/security.mjs';
+
+const PAID_CONVERSION_PROVIDERS = new Set(['razorpay', 'stripe', 'sandbox', 'pass_code']);
 
 export function isLicenseActive(lic, nowMs = Date.now()) {
   if (!lic) return false;
@@ -92,13 +96,14 @@ export function createLicenseService(cfg, repo, storeCfg, rateLimiter, withLock)
     return list.slice(0, 50);
   }
 
-  async function ensureUserProfile(user) {
+  async function ensureUserProfile(user, ip = '') {
     if (!user?.uid) throw new HttpError(401, 'Sign in required.');
     return withLock(`profile:${user.uid}`, async () => {
       const nowMs = cfg.nowFn();
       const nowIso = new Date(nowMs).toISOString();
       const email = String(user.email || '').trim().toLowerCase();
       const canonHash = email ? sha256Hex(canonicalizeEmail(email)) : '';
+      const ipHash = ip && !isLoopbackIp(ip) ? sha256Hex(ip).slice(0, 16) : '';
 
       const existing = await repo.readDoc('users', user.uid);
       if (existing?.uid && existing?.referralCode) {
@@ -106,6 +111,10 @@ export function createLicenseService(cfg, repo, storeCfg, rateLimiter, withLock)
         if (email && existing.email !== email) {
           existing.email = email;
           existing.canonicalEmailHash = canonHash;
+          dirty = true;
+        }
+        if (ipHash && !existing.signupIpHash) {
+          existing.signupIpHash = ipHash;
           dirty = true;
         }
         if (typeof user.emailVerified === 'boolean' && existing.emailVerified !== user.emailVerified) {
@@ -151,6 +160,7 @@ export function createLicenseService(cfg, repo, storeCfg, rateLimiter, withLock)
         promoClaimed: Boolean(existing?.promoClaimed),
         promoClaimedAt: existing?.promoClaimedAt || '',
         promoIpHash: existing?.promoIpHash || '',
+        signupIpHash: existing?.signupIpHash || ipHash,
         createdAt: existing?.createdAt || nowIso,
         createdAtMs: Number(existing?.createdAtMs || nowMs),
         updatedAt: nowIso,
@@ -344,12 +354,15 @@ export function createLicenseService(cfg, repo, storeCfg, rateLimiter, withLock)
     if (!VALID_REFERRAL_CODE_RE.test(cleaned)) {
       throw new HttpError(400, 'Invalid referral code format (e.g. BINGE-XXXXXX).');
     }
+    if (isDisposableEmail(user?.email)) {
+      throw new HttpError(403, 'Disposable or temporary email addresses cannot participate in referrals.');
+    }
     const effCfg = await storeCfg.getEffective();
     if (!effCfg.referralEnabled) {
       throw new HttpError(403, 'Referral program is temporarily paused.');
     }
 
-    const referee = await ensureUserProfile(user);
+    const referee = await ensureUserProfile(user, ip);
     if (referee.referralCode === cleaned) {
       throw new HttpError(400, 'You cannot apply your own referral code.');
     }
@@ -387,13 +400,24 @@ export function createLicenseService(cfg, repo, storeCfg, rateLimiter, withLock)
       throw new HttpError(400, 'Circular referrals between two accounts are not permitted.');
     }
 
+    const ipHash = ip && !isLoopbackIp(ip) ? sha256Hex(ip).slice(0, 16) : '';
+    if (ipHash && ((referrer.promoIpHash && referrer.promoIpHash === ipHash) || (referrer.signupIpHash && referrer.signupIpHash === ipHash))) {
+      await rateLimiter.recordAuditLog({
+        event: 'referral_same_ip_blocked',
+        actor: referee.email || referee.uid,
+        target: cleaned,
+        ipMasked: maskIp(ip),
+      });
+      throw new HttpError(403, 'Self-referrals from the same network or device are not permitted.');
+    }
+
     const nowMs = cfg.nowFn();
     const lockOk = await repo.createDocIfAbsent('referrals', referee.uid, {
       refereeUid: referee.uid,
       referrerUid: referrer.uid,
       code: cleaned,
       createdAt: new Date(nowMs).toISOString(),
-      ipHash: sha256Hex(ip).slice(0, 16),
+      ipHash,
     });
     if (!lockOk) {
       throw new HttpError(409, 'A referral code has already been applied to this account.');
@@ -407,6 +431,16 @@ export function createLicenseService(cfg, repo, storeCfg, rateLimiter, withLock)
     };
     await repo.writeDoc('users', referee.uid, updatedReferee);
 
+    const existingLic = await repo.readDoc('licenses', referee.uid);
+    const hasPaidLic = Boolean(
+      existingLic && isLicenseActive(existingLic, nowMs) && PAID_CONVERSION_PROVIDERS.has(String(existingLic.provider || ''))
+    );
+    const initialStatus = !referee.emailVerified
+      ? 'pending_verification'
+      : (effCfg.referralRequiresPaid && !hasPaidLic)
+        ? 'awaiting_upgrade'
+        : 'pending_verification';
+
     const pendingEvt = {
       id: `rev_${referee.uid}`,
       referrerUid: referrer.uid,
@@ -414,13 +448,13 @@ export function createLicenseService(cfg, repo, storeCfg, rateLimiter, withLock)
       refereeMaskedEmail: maskEmail(referee.email),
       refereeEmail: referee.email,
       code: cleaned,
-      status: 'pending_verification',
+      status: initialStatus,
       referrerDays: 0,
       refereeDays: 0,
-      ipHash: sha256Hex(ip).slice(0, 16),
+      ipHash,
       createdAt: new Date(nowMs).toISOString(),
       createdAtMs: nowMs,
-      verifiedAt: '',
+      verifiedAt: referee.emailVerified ? new Date(nowMs).toISOString() : '',
     };
     await repo.writeDoc('referralEvents', pendingEvt.id, pendingEvt).catch(() => {});
 
@@ -432,6 +466,27 @@ export function createLicenseService(cfg, repo, storeCfg, rateLimiter, withLock)
     };
   }
 
+  async function markReferralAwaitingUpgrade(referee, referrer, nowMs) {
+    const evtId = `rev_${referee.uid}`;
+    const existingEvt = await repo.readDoc('referralEvents', evtId).catch(() => null);
+    if (existingEvt?.status === 'rewarded') return;
+    await repo.writeDoc('referralEvents', evtId, {
+      ...(existingEvt || {}),
+      id: evtId,
+      referrerUid: referrer.uid,
+      refereeUid: referee.uid,
+      refereeMaskedEmail: maskEmail(referee.email),
+      refereeEmail: referee.email,
+      code: referee.referredByCode || referrer.referralCode,
+      status: 'awaiting_upgrade',
+      referrerDays: 0,
+      refereeDays: 0,
+      createdAt: existingEvt?.createdAt || new Date(nowMs).toISOString(),
+      createdAtMs: Number(existingEvt?.createdAtMs || nowMs),
+      verifiedAt: existingEvt?.verifiedAt || new Date(nowMs).toISOString(),
+    }).catch(() => {});
+  }
+
   async function settleReferralRewardIfEligible(refereeUid, ip) {
     return withLock(`refsettle:${refereeUid}`, async () => {
       const effCfg = await storeCfg.getEffective();
@@ -439,17 +494,32 @@ export function createLicenseService(cfg, repo, storeCfg, rateLimiter, withLock)
 
       const referee = await repo.readDoc('users', refereeUid);
       if (!referee?.uid || !referee.referredByUid) return null;
-      if (referee.emailVerified !== true) return null;
+      if (referee.emailVerified !== true || isDisposableEmail(referee.email)) return null;
 
+      const nowMs = cfg.nowFn();
       const lic = await repo.readDoc('licenses', referee.uid);
-      if (!referee.promoClaimed && !isLicenseActive(lic, cfg.nowFn())) {
+      if (!lic || !isLicenseActive(lic, nowMs)) {
         return null;
       }
 
       const referrer = await repo.readDoc('users', referee.referredByUid);
-      if (!referrer?.uid || referrer.referralBlocked) return null;
+      if (!referrer?.uid || referrer.referralBlocked || referrer.emailVerified === false || isDisposableEmail(referrer.email)) {
+        return null;
+      }
       if (referrer.canonicalEmailHash && referee.canonicalEmailHash && referrer.canonicalEmailHash === referee.canonicalEmailHash) {
         return null;
+      }
+      const referrerLic = await repo.readDoc('licenses', referrer.uid);
+      if (referrerLic?.status === 'revoked') {
+        return { settled: false, reason: 'referrer_revoked' };
+      }
+
+      // Close the free-premium loophole: free 15-day launch offer or admin grants never pay out referral bonus days
+      // unless the invited user activates a Paid Pass (Razorpay/Stripe/Sandbox) or redeems a Paid Pass Key.
+      const isPaidConversion = PAID_CONVERSION_PROVIDERS.has(String(lic.provider || ''));
+      if (effCfg.referralRequiresPaid && !isPaidConversion) {
+        await markReferralAwaitingUpgrade(referee, referrer, nowMs);
+        return { settled: false, reason: 'paid_upgrade_required' };
       }
 
       const currentCount = Number(referrer.referralCount || 0);
@@ -469,7 +539,6 @@ export function createLicenseService(cfg, repo, storeCfg, rateLimiter, withLock)
       }
 
       const lockId = `ref_reward_${referee.uid}`;
-      const nowMs = cfg.nowFn();
       const nowIso = new Date(nowMs).toISOString();
       const acquired = await repo.createDocIfAbsent('processedOrders', lockId, {
         kind: 'referral_reward',
@@ -481,21 +550,22 @@ export function createLicenseService(cfg, repo, storeCfg, rateLimiter, withLock)
 
       try {
         const referrerDays = effCfg.referrerBonusDays;
-        const refereeDays = effCfg.refereeBonusDays;
-        let referrerLic = null;
+        // Only grant referee bonus if they completed a paid upgrade AND owner explicitly configured > 0
+        const refereeDays = isPaidConversion ? effCfg.refereeBonusDays : 0;
+        let referrerLicOut = null;
         let refereeLic = null;
 
         if (referrerDays > 0) {
-          referrerLic = await activateLicense({
+          referrerLicOut = await activateLicense({
             uid: referrer.uid,
             email: referrer.email,
-            planId: lic?.planId || 'launch_15d',
+            planId: referrerLic?.planId || PLANS.personal.id,
             provider: 'referral_reward',
             orderId: `ref_host_${referee.uid}_${crypto.randomBytes(3).toString('hex')}`,
             paymentId: referee.referredByCode || referrer.referralCode,
             durationDays: referrerDays,
-            maxDevices: effCfg.promoMaxDevices,
-            planName: effCfg.promoDays <= 30 ? `${effCfg.promoDays}-Day Launch Pass` : PLANS.personal.name,
+            maxDevices: referrerLic?.maxDevices || PLANS.personal.maxDevices,
+            planName: referrerLic?.planName || PLANS.personal.name,
             eventKind: 'referral_referrer',
             eventLabel: `Referral reward from ${maskEmail(referee.email)} (+${referrerDays}d)`,
           });
@@ -505,15 +575,15 @@ export function createLicenseService(cfg, repo, storeCfg, rateLimiter, withLock)
           refereeLic = await activateLicense({
             uid: referee.uid,
             email: referee.email,
-            planId: 'launch_15d',
+            planId: lic.planId || PLANS.personal.id,
             provider: 'referral_welcome',
             orderId: `ref_guest_${referee.uid}`,
             paymentId: referee.referredByCode || '',
             durationDays: refereeDays,
-            maxDevices: effCfg.promoMaxDevices,
-            planName: `${effCfg.promoDays}-Day Launch Pass`,
+            maxDevices: lic.maxDevices || PLANS.personal.maxDevices,
+            planName: lic.planName || PLANS.personal.name,
             eventKind: 'referral_referee',
-            eventLabel: `Welcome referral bonus (${referee.referredByCode}) (+${refereeDays}d)`,
+            eventLabel: `Paid referral welcome bonus (${referee.referredByCode}) (+${refereeDays}d)`,
           });
         }
 
@@ -548,7 +618,7 @@ export function createLicenseService(cfg, repo, storeCfg, rateLimiter, withLock)
           ipMasked: maskIp(ip),
         });
 
-        return { settled: true, referrerDays, refereeDays, referrerLic, refereeLic };
+        return { settled: true, referrerDays, refereeDays, referrerLic: referrerLicOut, refereeLic };
       } catch (err) {
         await repo.deleteDoc('processedOrders', lockId);
         throw err;
@@ -576,9 +646,12 @@ export function createLicenseService(cfg, repo, storeCfg, rateLimiter, withLock)
     if (user.emailVerified !== true) {
       throw new HttpError(403, 'Verify your email address first to claim the free 15-day pass (or continue with Google).', 'EMAIL_NOT_VERIFIED');
     }
+    if (isDisposableEmail(user.email)) {
+      throw new HttpError(403, 'Disposable or temporary email addresses cannot claim launch passes.');
+    }
 
     return withLock(`promo:${user.uid}`, async () => {
-      const profile = await ensureUserProfile(user);
+      const profile = await ensureUserProfile(user, ip);
       if (profile.promoClaimed) {
         throw new HttpError(409, 'You have already claimed the Dec 1 – Dec 15 Free 15-Day Launch Pass.');
       }
@@ -646,7 +719,7 @@ export function createLicenseService(cfg, repo, storeCfg, rateLimiter, withLock)
           ...(freshProfile || profile),
           promoClaimed: true,
           promoClaimedAt: nowIso,
-          promoIpHash: sha256Hex(ip).slice(0, 16),
+          promoIpHash: !isLoopbackIp(ip) ? sha256Hex(ip).slice(0, 16) : (freshProfile?.promoIpHash || ''),
           updatedAt: nowIso,
         };
         await repo.writeDoc('users', user.uid, updatedProfile);

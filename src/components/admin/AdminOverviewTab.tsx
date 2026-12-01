@@ -126,7 +126,15 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                 checked={draft.referralEnabled}
                 onChange={(e) => setDraft({ ...draft, referralEnabled: e.target.checked })}
               />
-              <span>Enable Referral Bonus Payouts</span>
+              <span>Enable Referral Program</span>
+            </label>
+            <label className="admin-check-label">
+              <input
+                type="checkbox"
+                checked={draft.referralRequiresPaid !== false}
+                onChange={(e) => setDraft({ ...draft, referralRequiresPaid: e.target.checked })}
+              />
+              <span>Require Paid Upgrade / Pass Key for Referral Reward (anti-farming)</span>
             </label>
           </div>
 

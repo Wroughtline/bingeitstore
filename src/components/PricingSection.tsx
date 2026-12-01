@@ -36,20 +36,28 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
   const showLaunchOffer = offer ? Boolean(offer.active || offer.upcoming || !gatewayActive) : true;
   const offerActive = offer ? offer.active : true;
   const promoDays = offer?.durationDays ?? 15;
+  const requiresPaid = referrals?.requiresPaidUpgrade ?? true;
   const referrerDays = referrals?.referrerBonusDays ?? 7;
-  const refereeDays = referrals?.refereeBonusDays ?? 3;
+  const refereeDays = referrals?.refereeBonusDays ?? 0;
   const isActive = license?.status === 'active';
 
   const offerFeatures = [
     `${promoDays} days free access · macOS, Windows & Android`,
     `Claim window: Dec 1 – Dec 15, 2026 (up to ${offer?.maxDevices ?? 3} devices)`,
-    'No payment card or UPI mandate required',
+    'Strict 15-day launch license · no card required',
   ];
 
   const referralFeatures = [
-    `Earn +${referrerDays} extra days per verified friend invite`,
-    ...(refereeDays > 0 ? [`Invited friends receive +${refereeDays} welcome days`] : []),
-    `Track expiry, history & keys in Dashboard`,
+    requiresPaid
+      ? `Earn +${referrerDays} extra days when a friend unlocks a Paid Pass or Pass Key`
+      : `Earn +${referrerDays} extra days per verified friend invite`,
+    requiresPaid
+      ? `Free 15-day launch claims stay strictly capped at ${promoDays} days`
+      : `Up to ${referrals?.maxReferralsPerUser ?? 12} rewarded invites per account`,
+    ...(refereeDays > 0
+      ? [requiresPaid ? `Invited friends receive +${refereeDays} bonus days on paid upgrade` : `Invited friends receive +${refereeDays} welcome days`]
+      : []),
+    'Track invite status, keys & expiry in Dashboard',
   ];
 
   return (
@@ -175,10 +183,12 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
               <h3 className="tier-name">INVITE &amp; EXTEND</h3>
               <div className="tier-price-row tabular-nums">
                 <span className="tier-price">+{referrerDays}D</span>
-                <span className="tier-cycle">/ VERIFIED FRIEND</span>
+                <span className="tier-cycle">{requiresPaid ? '/ PAID FRIEND UPGRADE' : '/ VERIFIED FRIEND'}</span>
               </div>
               <p className="tier-summary">
-                Share your invite link and extend your subscription without any card or checkout.
+                {requiresPaid
+                  ? 'Share your invite link — earn bonus days only when invited friends upgrade to a Paid Pass or Pass Key.'
+                  : 'Share your invite link and extend your subscription without any card or checkout.'}
               </p>
               <ul className="tier-list">
                 {referralFeatures.map((item) => (

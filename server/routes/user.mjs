@@ -56,6 +56,7 @@ export function handleUserRoute(ctx) {
         offer,
         referrals: {
           enabled: effCfg.referralEnabled,
+          requiresPaidUpgrade: effCfg.referralRequiresPaid,
           referrerBonusDays: effCfg.referrerBonusDays,
           refereeBonusDays: effCfg.refereeBonusDays,
           maxReferralsPerUser: effCfg.maxReferralsPerUser,
@@ -81,8 +82,9 @@ export function handleUserRoute(ctx) {
     if (pathname === '/api/dashboard' && req.method === 'GET') {
       const user = await authenticateRequest(req);
       if (!user) return sendJson(res, 401, { error: 'Sign in required to open your dashboard.' });
+      const ip = clientIp(req);
       const [profile, lic, effCfg, refEvents, events, rel] = await Promise.all([
-        licensing.ensureUserProfile(user),
+        licensing.ensureUserProfile(user, ip),
         licensing.getLicenseForUser(user),
         storeCfg.getEffective(),
         licensing.listUserReferralEvents(user.uid),
@@ -93,10 +95,10 @@ export function handleUserRoute(ctx) {
       let currentLic = lic;
       let currentProfile = profile;
       if (user.emailVerified && currentProfile.referredByUid) {
-        const settled = await licensing.settleReferralRewardIfEligible(user.uid, clientIp(req)).catch(() => null);
+        const settled = await licensing.settleReferralRewardIfEligible(user.uid, ip, { trigger: 'paid_check' }).catch(() => null);
         if (settled?.settled) {
           currentLic = settled.refereeLic || await licensing.getLicenseForUser(user);
-          currentProfile = await licensing.ensureUserProfile(user);
+          currentProfile = await licensing.ensureUserProfile(user, ip);
         }
       }
 
@@ -143,6 +145,7 @@ export function handleUserRoute(ctx) {
         },
         referrals: {
           enabled: effCfg.referralEnabled,
+          requiresPaidUpgrade: effCfg.referralRequiresPaid,
           code: currentProfile.referralCode,
           shareUrl: `${origin}/?ref=${encodeURIComponent(currentProfile.referralCode)}`,
           referrerBonusDays: effCfg.referrerBonusDays,
@@ -201,12 +204,13 @@ export function handleUserRoute(ctx) {
       const code = String(body.code || '').trim().toUpperCase();
       if (!code) return sendJson(res, 400, { error: 'Enter a referral code.' });
       const linkRes = await licensing.linkReferralForUser(user, code, ip);
-      const settled = user.emailVerified ? await licensing.settleReferralRewardIfEligible(user.uid, ip) : null;
+      const settled = user.emailVerified ? await licensing.settleReferralRewardIfEligible(user.uid, ip, { trigger: 'apply' }) : null;
       const lic = await licensing.getLicenseForUser(user);
       return sendJson(res, 200, {
         applied: true,
         code: linkRes.code,
         settled: Boolean(settled?.settled),
+        reason: settled?.reason || '',
         bonusDays: Number(settled?.refereeDays || 0),
         licensed: isLicenseActive(lic, cfg.nowFn()),
         license: lic,

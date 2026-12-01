@@ -142,7 +142,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
         {pendingReferralCode && (
           <div className="alert alert-ok" role="status" style={{ fontSize: 13 }}>
-            Invite code <strong className="mono">{pendingReferralCode}</strong> ready — verify your email or sign in with Google to apply bonus days.
+            Invite code <strong className="mono">{pendingReferralCode}</strong> ready — sign in with Google or verify your email to link it.
           </div>
         )}
 

@@ -65,6 +65,33 @@ export function canonicalizeEmail(raw) {
   return `${local}@${domain}`;
 }
 
+const DISPOSABLE_EMAIL_DOMAINS = new Set([
+  '10minutemail.com', '10minutemail.net', '10minutemail.org', '20minutemail.com',
+  'anonaddy.me', 'burnermail.io', 'dispostable.com', 'dropmail.me',
+  'emailondeck.com', 'fakeinbox.com', 'getairmail.com', 'getnada.com',
+  'guerrillamail.biz', 'guerrillamail.com', 'guerrillamail.de', 'guerrillamail.net',
+  'guerrillamail.org', 'harakirimail.com', 'inboxbear.com', 'jetable.org',
+  'mailcatch.com', 'maildrop.cc', 'mailinator.com', 'mailinator.net',
+  'mailnesia.com', 'mintemail.com', 'mohmal.com', 'moakt.com',
+  'mytemp.email', 'sharklasers.com', 'simplelogin.com', 'spam4.me',
+  'spamgourmet.com', 'temp-mail.io', 'temp-mail.org', 'tempail.com',
+  'tempmail.com', 'tempmail.net', 'tempmailo.com', 'throwawaymail.com',
+  'trashmail.com', 'trashmail.net', 'yopmail.com', 'yopmail.fr', 'yopmail.net',
+]);
+
+export function isDisposableEmail(raw) {
+  const cleaned = String(raw || '').trim().toLowerCase();
+  const atIdx = cleaned.lastIndexOf('@');
+  if (atIdx <= 0) return false;
+  const domain = cleaned.slice(atIdx + 1);
+  return DISPOSABLE_EMAIL_DOMAINS.has(domain);
+}
+
+export function isLoopbackIp(ip) {
+  const clean = String(ip || '').trim().toLowerCase();
+  return !clean || clean === 'unknown' || clean === '127.0.0.1' || clean === '::1' || clean === '::ffff:127.0.0.1';
+}
+
 export function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
   const derived = crypto.scryptSync(password, salt, 64).toString('hex');

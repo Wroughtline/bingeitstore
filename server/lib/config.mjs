@@ -197,11 +197,12 @@ export function createConfig(overrides = {}) {
     promoDays: Math.min(60, Math.max(1, Math.trunc(Number(env.PROMO_DAYS || 15)))),
     promoMaxDevices: Math.min(10, Math.max(1, Math.trunc(Number(env.PROMO_MAX_DEVICES || 3)))),
     referralEnabled: String(env.REFERRAL_ENABLED ?? 'true').toLowerCase() === 'true',
+    referralRequiresPaid: String(env.REFERRAL_REQUIRES_PAID ?? 'true').toLowerCase() === 'true',
     referrerBonusDays: Math.min(30, Math.max(0, Math.trunc(Number(env.REFERRER_BONUS_DAYS ?? 7)))),
-    refereeBonusDays: Math.min(30, Math.max(0, Math.trunc(Number(env.REFEREE_BONUS_DAYS ?? 3)))),
+    refereeBonusDays: Math.min(30, Math.max(0, Math.trunc(Number(env.REFEREE_BONUS_DAYS ?? 0)))),
     maxReferralsPerUser: Math.min(100, Math.max(1, Math.trunc(Number(env.MAX_REFERRALS_PER_USER || 12)))),
-    promoIpMaxPerDay: Math.min(100, Math.max(1, Math.trunc(Number(env.PROMO_IP_MAX || 8)))),
-    referralIpMaxPerDay: Math.min(100, Math.max(1, Math.trunc(Number(env.REFERRAL_IP_MAX || 6)))),
+    promoIpMaxPerDay: Math.min(100, Math.max(1, Math.trunc(Number(env.PROMO_IP_MAX || 3)))),
+    referralIpMaxPerDay: Math.min(100, Math.max(1, Math.trunc(Number(env.REFERRAL_IP_MAX || 3)))),
     nowFn: typeof overrides.now === 'function' ? overrides.now : () => Date.now(),
   };
 }
@@ -222,6 +223,7 @@ export function createStoreConfigManager(cfg, repo) {
       promoDays: Math.min(60, Math.max(1, Math.trunc(Number(saved?.promoDays ?? cfg.promoDays) || 15))),
       promoMaxDevices: Math.min(10, Math.max(1, Math.trunc(Number(saved?.promoMaxDevices ?? cfg.promoMaxDevices) || 3))),
       referralEnabled: typeof saved?.referralEnabled === 'boolean' ? saved.referralEnabled : cfg.referralEnabled,
+      referralRequiresPaid: typeof saved?.referralRequiresPaid === 'boolean' ? saved.referralRequiresPaid : cfg.referralRequiresPaid,
       referrerBonusDays: Math.min(30, Math.max(0, Math.trunc(Number(saved?.referrerBonusDays ?? cfg.referrerBonusDays)))),
       refereeBonusDays: Math.min(30, Math.max(0, Math.trunc(Number(saved?.refereeBonusDays ?? cfg.refereeBonusDays)))),
       maxReferralsPerUser: Math.min(100, Math.max(1, Math.trunc(Number(saved?.maxReferralsPerUser ?? cfg.maxReferralsPerUser) || 12))),

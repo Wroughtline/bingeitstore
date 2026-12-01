@@ -5,7 +5,7 @@ import { BackgroundVideo } from './components/BackgroundVideo';
 import { CaptureShowcase } from './components/CaptureShowcase';
 import { CheckoutModal } from './components/CheckoutModal';
 import { DownloadsPanel } from './components/DownloadsPanel';
-import { BrandMark, DashboardIcon, PlatformIcon } from './components/Icons';
+import { BrandMark, CloseIcon, DashboardIcon, MenuIcon, PlatformIcon } from './components/Icons';
 import {
   LEGAL_ROUTES,
   LegalPageView,
@@ -88,6 +88,7 @@ export function App() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authInitialMode, setAuthInitialMode] = useState<'signin' | 'signup'>('signin');
   const [offerModalOpen, setOfferModalOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [pendingOfferAfterAuth, setPendingOfferAfterAuth] = useState(false);
   const [checkoutPlan, setCheckoutPlan] = useState<Plan | null>(null);
   const [pendingCheckoutPlan, setPendingCheckoutPlan] = useState<Plan | null>(null);
@@ -130,6 +131,7 @@ export function App() {
   const supportEmail = (import.meta.env.VITE_SUPPORT_EMAIL || 'mohanrajauria@gmail.com').trim();
 
   const navigateTo = useCallback((target: string) => {
+    setMobileMenuOpen(false);
     const [rawPath, rawHash] = target.split('#');
     const nextRoute = resolveAppRoute(rawPath || '/');
     const nextUrl = rawHash ? `${nextRoute}#${rawHash}` : nextRoute;
@@ -159,6 +161,15 @@ export function App() {
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileMenuOpen]);
 
   useEffect(() => {
     const isAdminRoute = route === '/pass-gen' || route === '/admin';
@@ -384,7 +395,7 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  className="btn btn-nav-plain"
+                  className="btn btn-nav-plain btn-nav-signout"
                   onClick={() => signOutAccount()}
                 >
                   SIGN OUT
@@ -404,15 +415,122 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  className="btn btn-bronze"
+                  className="btn btn-bronze btn-nav-cta"
                   onClick={openOfferFlow}
                 >
                   {offerActive ? `FREE ${offerDays}D PASS` : 'SIGN IN'}
                 </button>
               </>
             )}
+
+            <button
+              type="button"
+              className="icon-btn mobile-menu-toggle"
+              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-nav-drawer"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+            >
+              {mobileMenuOpen ? <CloseIcon size={18} /> : <MenuIcon size={18} />}
+            </button>
           </div>
         </div>
+
+        {mobileMenuOpen && (
+          <nav id="mobile-nav-drawer" className="mobile-nav-drawer" aria-label="Mobile navigation">
+            <a
+              href="/#showcase"
+              className="mobile-nav-link"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('/#showcase');
+              }}
+            >
+              SHOWCASE
+            </a>
+            <a
+              href="/#pricing"
+              className="mobile-nav-link"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('/#pricing');
+              }}
+            >
+              LAUNCH OFFER
+            </a>
+            <a
+              href="/#downloads"
+              className="mobile-nav-link"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('/#downloads');
+              }}
+            >
+              DOWNLOADS
+            </a>
+            <a
+              href="/dashboard"
+              className="mobile-nav-link"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('/dashboard');
+              }}
+            >
+              DASHBOARD
+            </a>
+            <a
+              href="/contact"
+              className="mobile-nav-link"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('/contact');
+              }}
+            >
+              CONTACT &amp; SUPPORT
+            </a>
+            <div className="mobile-nav-actions">
+              {session ? (
+                <button
+                  type="button"
+                  className="btn btn-nav-plain"
+                  style={{ width: '100%' }}
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    signOutAccount();
+                  }}
+                >
+                  SIGN OUT ({session.email})
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-glass"
+                    style={{ width: '100%' }}
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setAuthInitialMode('signin');
+                      setAuthModalOpen(true);
+                    }}
+                  >
+                    SIGN IN / SIGN UP
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-bronze"
+                    style={{ width: '100%' }}
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      openOfferFlow();
+                    }}
+                  >
+                    {offerActive ? `CLAIM FREE ${offerDays}-DAY PASS` : 'GET ACCESS'}
+                  </button>
+                </>
+              )}
+            </div>
+          </nav>
+        )}
       </header>
 
       <main id="main-content">

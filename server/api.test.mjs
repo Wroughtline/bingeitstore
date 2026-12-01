@@ -1199,32 +1199,45 @@ test('Dec 1–15 free 15-day launch offer enforces window, email verification, c
   }
 });
 
-test('referral system enforces anti-self-referral, verification gating, circular block, cap, and bonus stacking', async () => {
+test('referral system blocks free-premium farming loophole, disposable emails, same-IP self-referrals, circular codes, and rewards only after paid upgrade', async () => {
   const curNow = Date.parse('2026-12-03T12:00:00+05:30');
   const srv = await startTestServer({
     now: () => curNow,
+    ADMIN_PASS_SECRET: 'ref-test-admin-secret',
+    ADMIN_APPROVER_EMAIL: 'admin@example.com',
     REFERRER_BONUS_DAYS: '7',
-    REFEREE_BONUS_DAYS: '3',
+    REFEREE_BONUS_DAYS: '0',
     MAX_REFERRALS_PER_USER: '1',
+    sendAdminEmail: async (p) => { srv._lastAdminMail = p; },
   });
 
   try {
-    // Host A signs up & gets unique referral code via dashboard
+    // Disposable email blocked on registration & promo claims
+    const dispReg = await fetch(`${srv.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.9' },
+      body: JSON.stringify({ email: 'bot123@mailinator.com', password: 'password123' }),
+    });
+    assert.equal(dispReg.status, 403);
+
+    // Host A signs up from IP 203.0.113.10 & gets unique referral code via dashboard
     const regA = await (await fetch(`${srv.baseUrl}/api/auth/register`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.10' },
       body: JSON.stringify({ email: 'host.a@gmail.com', password: 'password123' }),
     })).json();
     const dashA0 = await (await fetch(`${srv.baseUrl}/api/dashboard`, {
-      headers: { Authorization: `Bearer ${regA.idToken}` },
+      headers: { Authorization: `Bearer ${regA.idToken}`, 'X-Forwarded-For': '203.0.113.10' },
     })).json();
     const codeA = dashA0.referrals.code;
     assert.match(codeA, /^BINGE-[A-Z0-9]{6}$/);
+    assert.equal(dashA0.referrals.requiresPaidUpgrade, true);
+    assert.equal(dashA0.referrals.refereeBonusDays, 0);
 
     // Self-referral blocked (400)
     const selfRef = await fetch(`${srv.baseUrl}/api/referral/apply`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regA.idToken}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regA.idToken}`, 'X-Forwarded-For': '203.0.113.10' },
       body: JSON.stringify({ code: codeA }),
     });
     assert.equal(selfRef.status, 400);
@@ -1232,93 +1245,131 @@ test('referral system enforces anti-self-referral, verification gating, circular
     // Gmail dot+alias self-referral blocked (400)
     const regAAlias = await (await fetch(`${srv.baseUrl}/api/auth/register`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.11' },
       body: JSON.stringify({ email: 'hosta+clone@gmail.com', password: 'password123' }),
     })).json();
     const aliasRef = await fetch(`${srv.baseUrl}/api/referral/apply`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regAAlias.idToken}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regAAlias.idToken}`, 'X-Forwarded-For': '203.0.113.11' },
       body: JSON.stringify({ code: codeA }),
     });
     assert.equal(aliasRef.status, 400);
 
-    // Unverified Friend B applies codeA -> stays pending_verification (0 reward days credited yet)
+    // Same-IP alt account trying to self-refer Host A's code from 203.0.113.10 blocked (403)
+    const regSameIp = await (await fetch(`${srv.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.10' },
+      body: JSON.stringify({ email: 'samewifi@outlook.com', password: 'password123' }),
+    })).json();
+    const sameIpRef = await fetch(`${srv.baseUrl}/api/referral/apply`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regSameIp.idToken}`, 'X-Forwarded-For': '203.0.113.10' },
+      body: JSON.stringify({ code: codeA }),
+    });
+    assert.equal(sameIpRef.status, 403);
+
+    // Friend B on separate IP applies codeA before verification -> stays pending_verification
     const regB = await (await fetch(`${srv.baseUrl}/api/auth/register`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.20' },
       body: JSON.stringify({ email: 'friendb@example.com', password: 'password123', unverified: true }),
     })).json();
     const applyB = await fetch(`${srv.baseUrl}/api/referral/apply`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regB.idToken}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regB.idToken}`, 'X-Forwarded-For': '203.0.113.20' },
       body: JSON.stringify({ code: codeA }),
     });
     assert.equal(applyB.status, 200);
     assert.equal((await applyB.json()).settled, false);
 
-    // Host A sees pending referral, 0 earned days
-    const dashAPend = await (await fetch(`${srv.baseUrl}/api/dashboard`, {
-      headers: { Authorization: `Bearer ${regA.idToken}` },
-    })).json();
-    assert.equal(dashAPend.referrals.count, 0);
-    assert.equal(dashAPend.referrals.entries.length, 1);
-    assert.equal(dashAPend.referrals.entries[0].status, 'pending_verification');
-
     // Circular referral blocked: A cannot apply B's code
     const dashB0 = await (await fetch(`${srv.baseUrl}/api/dashboard`, {
-      headers: { Authorization: `Bearer ${regB.idToken}` },
+      headers: { Authorization: `Bearer ${regB.idToken}`, 'X-Forwarded-For': '203.0.113.20' },
     })).json();
     const circ = await fetch(`${srv.baseUrl}/api/referral/apply`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regA.idToken}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regA.idToken}`, 'X-Forwarded-For': '203.0.113.10' },
       body: JSON.stringify({ code: dashB0.referrals.code }),
     });
     assert.equal(circ.status, 400);
 
-    // Host A claims Dec 15-day pass first (now at 15 days)
+    // Host A claims Dec 15-day pass (now at 15 days)
     await fetch(`${srv.baseUrl}/api/offer/claim`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regA.idToken}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regA.idToken}`, 'X-Forwarded-For': '203.0.113.10' },
       body: JSON.stringify({}),
     });
 
-    // Friend B verifies & claims -> B gets 15+3 = 18 days, A stacks +7 => 22 days!
+    // Friend B verifies & claims FREE 15-day launch offer -> LOOPHOLE BLOCKED:
+    // B receives STRICTLY 15 days (NOT 18), and Host A receives +0d (status awaiting_upgrade)!
     const verB = await (await fetch(`${srv.baseUrl}/api/auth/sandbox-verify`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${regB.idToken}` },
+      headers: { Authorization: `Bearer ${regB.idToken}`, 'X-Forwarded-For': '203.0.113.20' },
     })).json();
     const claimB = await (await fetch(`${srv.baseUrl}/api/offer/claim`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${verB.idToken}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${verB.idToken}`, 'X-Forwarded-For': '203.0.113.20' },
       body: JSON.stringify({}),
     })).json();
     assert.equal(claimB.licensed, true);
-    const daysB = (Date.parse(claimB.license.expiresAt) - curNow) / (86400 * 1000);
-    assert.ok(daysB > 17.9 && daysB <= 18.1, `Expected 18 days for referred B, got ${daysB}`);
+    const daysBFree = (Date.parse(claimB.license.expiresAt) - curNow) / (86400 * 1000);
+    assert.ok(daysBFree > 14.9 && daysBFree <= 15.1, `Expected strict 15 days for B free claim, got ${daysBFree}`);
+    assert.equal(claimB.referralReward?.settled, false);
+
+    const dashAFree = await (await fetch(`${srv.baseUrl}/api/dashboard`, {
+      headers: { Authorization: `Bearer ${regA.idToken}`, 'X-Forwarded-For': '203.0.113.10' },
+    })).json();
+    assert.equal(dashAFree.referrals.count, 0);
+    assert.equal(dashAFree.referrals.bonusDaysEarned, 0);
+    assert.equal(dashAFree.referrals.entries[0].status, 'awaiting_upgrade');
+    const daysAFree = (Date.parse(dashAFree.license.expiresAt) - curNow) / (86400 * 1000);
+    assert.ok(daysAFree > 14.9 && daysAFree <= 15.1, `Expected A to remain at 15 days until B pays, got ${daysAFree}`);
+
+    // Now Friend B upgrades via PAID checkout (sandbox paid order) -> Referral unlocks Host A +7d!
+    const ordB = await (await fetch(`${srv.baseUrl}/api/checkout/create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${verB.idToken}`, 'X-Forwarded-For': '203.0.113.20' },
+      body: JSON.stringify({ planId: 'personal', provider: 'sandbox' }),
+    })).json();
+    await fetch(`${srv.baseUrl}/api/checkout/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${verB.idToken}`, 'X-Forwarded-For': '203.0.113.20' },
+      body: JSON.stringify({ provider: 'sandbox', orderToken: ordB.orderToken }),
+    });
 
     const dashAEnd = await (await fetch(`${srv.baseUrl}/api/dashboard`, {
-      headers: { Authorization: `Bearer ${regA.idToken}` },
+      headers: { Authorization: `Bearer ${regA.idToken}`, 'X-Forwarded-For': '203.0.113.10' },
     })).json();
     assert.equal(dashAEnd.referrals.count, 1);
     assert.equal(dashAEnd.referrals.bonusDaysEarned, 7);
     assert.equal(dashAEnd.referrals.entries[0].status, 'rewarded');
     assert.equal(dashAEnd.referrals.entries[0].maskedEmail, 'fr***@example.com');
-    const daysA = (Date.parse(dashAEnd.license.expiresAt) - curNow) / (86400 * 1000);
-    assert.ok(daysA > 21.9 && daysA <= 22.1, `Expected 22 days (15+7) for Host A, got ${daysA}`);
+    const daysAEnd = (Date.parse(dashAEnd.license.expiresAt) - curNow) / (86400 * 1000);
+    assert.ok(daysAEnd > 21.9 && daysAEnd <= 22.1, `Expected 22 days (15+7) for Host A after paid B conversion, got ${daysAEnd}`);
 
-    // Friend C capped because MAX_REFERRALS_PER_USER=1
+    // Friend C capped because MAX_REFERRALS_PER_USER=1 even if C pays
     const regC = await (await fetch(`${srv.baseUrl}/api/auth/register`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.30' },
       body: JSON.stringify({ email: 'friendc@example.com', password: 'password123' }),
     })).json();
-    await fetch(`${srv.baseUrl}/api/offer/claim`, {
+    await fetch(`${srv.baseUrl}/api/referral/apply`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regC.idToken}` },
-      body: JSON.stringify({ referralCode: codeA }),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regC.idToken}`, 'X-Forwarded-For': '203.0.113.30' },
+      body: JSON.stringify({ code: codeA }),
+    });
+    const ordC = await (await fetch(`${srv.baseUrl}/api/checkout/create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regC.idToken}`, 'X-Forwarded-For': '203.0.113.30' },
+      body: JSON.stringify({ planId: 'personal', provider: 'sandbox' }),
+    })).json();
+    await fetch(`${srv.baseUrl}/api/checkout/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regC.idToken}`, 'X-Forwarded-For': '203.0.113.30' },
+      body: JSON.stringify({ provider: 'sandbox', orderToken: ordC.orderToken }),
     });
     const dashACap = await (await fetch(`${srv.baseUrl}/api/dashboard`, {
-      headers: { Authorization: `Bearer ${regA.idToken}` },
+      headers: { Authorization: `Bearer ${regA.idToken}`, 'X-Forwarded-For': '203.0.113.10' },
     })).json();
     assert.equal(dashACap.referrals.count, 1);
   } finally {

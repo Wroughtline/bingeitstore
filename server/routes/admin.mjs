@@ -547,7 +547,7 @@ export function handleAdminRoute(ctx) {
           expiredOrRevoked,
           promoClaims: users.filter((u) => u?.promoClaimed).length || launchOfferActive,
           totalReferrals: rewardedRefs.length,
-          pendingReferrals: refEvents.filter((r) => r?.status === 'pending_verification').length,
+          pendingReferrals: refEvents.filter((r) => r?.status === 'pending_verification' || r?.status === 'awaiting_upgrade').length,
           totalBonusDays,
           unusedPasses: passes.filter((p) => p?.status === 'unused').length,
           redeemedPasses: passes.filter((p) => p?.status === 'redeemed').length,
@@ -579,6 +579,7 @@ export function handleAdminRoute(ctx) {
         promoDays: Math.min(60, Math.max(1, Math.trunc(Number(body.promoDays ?? prev.promoDays) || 15))),
         promoMaxDevices: Math.min(10, Math.max(1, Math.trunc(Number(body.promoMaxDevices ?? prev.promoMaxDevices) || 3))),
         referralEnabled: typeof body.referralEnabled === 'boolean' ? body.referralEnabled : prev.referralEnabled,
+        referralRequiresPaid: typeof body.referralRequiresPaid === 'boolean' ? body.referralRequiresPaid : prev.referralRequiresPaid,
         referrerBonusDays: Math.min(30, Math.max(0, Math.trunc(Number(body.referrerBonusDays ?? prev.referrerBonusDays)))),
         refereeBonusDays: Math.min(30, Math.max(0, Math.trunc(Number(body.refereeBonusDays ?? prev.refereeBonusDays)))),
         maxReferralsPerUser: Math.min(100, Math.max(1, Math.trunc(Number(body.maxReferralsPerUser ?? prev.maxReferralsPerUser) || 12))),
@@ -589,7 +590,7 @@ export function handleAdminRoute(ctx) {
       await rateLimiter.recordAuditLog({
         event: 'offer_config_updated',
         actor: authz.email,
-        target: `promo=${nextCfg.promoEnabled}(${nextCfg.promoDays}d) ref=${nextCfg.referrerBonusDays}d/${nextCfg.refereeBonusDays}d`,
+        target: `promo=${nextCfg.promoEnabled}(${nextCfg.promoDays}d) paidOnly=${nextCfg.referralRequiresPaid} ref=${nextCfg.referrerBonusDays}d/${nextCfg.refereeBonusDays}d`,
         ipMasked: maskIp(clientIp(req)),
       });
       return sendJson(res, 200, { saved: true, config: nextCfg, offer: storeCfg.evaluatePromo(nextCfg) });

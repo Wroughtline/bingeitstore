@@ -97,8 +97,20 @@ export const AdminReferralsAuditTab: React.FC = () => {
                       {new Date(evt.createdAt).toLocaleString('en-IN')} · Host +{evt.referrerDays}d / Friend +{evt.refereeDays}d
                     </div>
                   </div>
-                  <span className={`pill ${evt.status === 'rewarded' ? 'pill-ok' : 'pill-warn'}`}>
-                    {evt.status === 'rewarded' ? 'CREDITED' : 'PENDING'}
+                  <span
+                    className={`pill ${
+                      evt.status === 'rewarded'
+                        ? 'pill-ok'
+                        : evt.status === 'awaiting_upgrade'
+                          ? 'pill-bronze'
+                          : 'pill-warn'
+                    }`}
+                  >
+                    {evt.status === 'rewarded'
+                      ? 'CREDITED'
+                      : evt.status === 'awaiting_upgrade'
+                        ? 'AWAITING PAID UPGRADE'
+                        : 'PENDING'}
                   </span>
                 </div>
               ))}

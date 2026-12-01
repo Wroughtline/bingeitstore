@@ -61,7 +61,8 @@ export const OfferClaimModal: React.FC<OfferClaimModalProps> = ({
 
   const offer = health?.offer;
   const promoDays = offer?.durationDays ?? 15;
-  const refFriendBonus = health?.referrals?.refereeBonusDays ?? 3;
+  const requiresPaid = health?.referrals?.requiresPaidUpgrade ?? true;
+  const refFriendBonus = health?.referrals?.refereeBonusDays ?? 0;
 
   async function handleClaim() {
     if (!session) return;
@@ -199,7 +200,13 @@ export const OfferClaimModal: React.FC<OfferClaimModalProps> = ({
 
         <div className="field">
           <label htmlFor="offer-ref-code">
-            Friend Referral Code (optional{refFriendBonus > 0 ? ` · +${refFriendBonus}D bonus` : ''})
+            Friend Referral Code (optional
+            {refFriendBonus > 0
+              ? requiresPaid
+                ? ` · +${refFriendBonus}D when upgrading`
+                : ` · +${refFriendBonus}D bonus`
+              : ' · credits inviter when upgrading'}
+            )
           </label>
           <input
             id="offer-ref-code"

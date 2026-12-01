@@ -6,6 +6,7 @@ import {
   clientIp,
   hashPassword,
   isAllowedNativeCallback,
+  isDisposableEmail,
   issueSandboxToken,
   openAppAuthCode,
   parseBearer,
@@ -42,6 +43,9 @@ export function handleAuthRoute(ctx) {
       if (!VALID_EMAIL_RE.test(email) || email.length > 254 || password.length < 6 || password.length > 128) {
         return sendJson(res, 400, { error: 'Valid email and password (6–128 chars) required.' });
       }
+      if (isDisposableEmail(email)) {
+        return sendJson(res, 403, { error: 'Disposable or temporary email addresses are not permitted.' });
+      }
       const store = repo.loadLocalStore();
       if (store.users[email]) {
         return sendJson(res, 409, { error: 'Account already exists. Please sign in.' });
@@ -56,7 +60,7 @@ export function handleAuthRoute(ctx) {
         createdAt: nowIso,
       };
       repo.saveLocalStore(store);
-      await licensing.ensureUserProfile({ uid, email, emailVerified });
+      await licensing.ensureUserProfile({ uid, email, emailVerified }, clientIp(req));
       const idToken = issueSandboxToken(cfg.tokenSecret, {
         uid,
         email,

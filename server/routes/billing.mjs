@@ -4,6 +4,7 @@ import {
   VALID_HEX64_RE,
   VALID_RZP_ORDER_RE,
   VALID_RZP_PAY_RE,
+  clientIp,
   issueSandboxToken,
   parseJsonSafe,
   readRawBody,
@@ -184,6 +185,7 @@ export function handleBillingRoute(ctx) {
           eventKind: 'payment',
           eventLabel: `${plan.name} purchased`,
         });
+        await licensing.settleReferralRewardIfEligible(user.uid, clientIp(req)).catch(() => null);
         return sendJson(res, 200, { licensed: true, license: rec });
       }
 
@@ -211,6 +213,7 @@ export function handleBillingRoute(ctx) {
           eventKind: 'payment',
           eventLabel: 'Stripe license purchased',
         });
+        await licensing.settleReferralRewardIfEligible(user.uid, clientIp(req)).catch(() => null);
         return sendJson(res, 200, { licensed: true, license: rec });
       }
 
@@ -229,6 +232,7 @@ export function handleBillingRoute(ctx) {
           eventKind: 'payment',
           eventLabel: 'Sandbox license activated',
         });
+        await licensing.settleReferralRewardIfEligible(user.uid, clientIp(req)).catch(() => null);
         return sendJson(res, 200, { licensed: true, license: rec });
       }
 
@@ -268,6 +272,7 @@ export function handleBillingRoute(ctx) {
             eventKind: 'payment',
             eventLabel: `${plan.name} webhook settled`,
           });
+          await licensing.settleReferralRewardIfEligible(uid, clientIp(req)).catch(() => null);
         }
       }
       return sendJson(res, 200, { received: true });
@@ -295,6 +300,7 @@ export function handleBillingRoute(ctx) {
             eventKind: 'payment',
             eventLabel: 'Stripe webhook settled',
           });
+          await licensing.settleReferralRewardIfEligible(s.metadata.uid, clientIp(req)).catch(() => null);
         }
       }
       return sendJson(res, 200, { received: true });

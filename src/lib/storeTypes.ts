@@ -32,6 +32,7 @@ export interface OfferConfigState {
 
 export interface ReferralProgramSummary {
   enabled: boolean;
+  requiresPaidUpgrade?: boolean;
   referrerBonusDays: number;
   refereeBonusDays: number;
   maxReferralsPerUser: number;
@@ -93,7 +94,7 @@ export interface HealthStatus {
 export interface DashboardReferralEntry {
   id: string;
   maskedEmail: string;
-  status: 'rewarded' | 'pending_verification' | string;
+  status: 'rewarded' | 'awaiting_upgrade' | 'pending_verification' | string;
   rewardDays: number;
   createdAt: string;
   verifiedAt?: string;
@@ -129,6 +130,7 @@ export interface DashboardData {
   offer: OfferConfigState;
   referrals: {
     enabled: boolean;
+    requiresPaidUpgrade?: boolean;
     code: string;
     shareUrl: string;
     referrerBonusDays: number;
@@ -196,6 +198,7 @@ export interface AdminEditableConfig {
   promoDays: number;
   promoMaxDevices: number;
   referralEnabled: boolean;
+  referralRequiresPaid: boolean;
   referrerBonusDays: number;
   refereeBonusDays: number;
   maxReferralsPerUser: number;
