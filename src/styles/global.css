@@ -3114,6 +3114,37 @@ input:focus-visible {
   }
 }
 
+.binge-flow-note {
+  margin: 0.8rem 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.48rem 0.85rem;
+  border-radius: 12px;
+  border: 1px solid rgba(232, 145, 60, 0.32);
+  background: rgba(16, 14, 12, 0.82);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.binge-flow-note svg {
+  color: #F4B97A;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .binge-flow-note {
+    display: flex;
+    padding: 0.48rem 0.72rem;
+    font-size: 0.72rem;
+    border-radius: 11px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .binge-flow-node {
     transition: none;

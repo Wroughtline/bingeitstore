@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRightIcon, DownloadIcon, GiftIcon, PlayIcon, UsersIcon } from './Icons';
+import { ArrowRightIcon, ClockIcon, DownloadIcon, GiftIcon, PlayIcon, UsersIcon } from './Icons';
 
 export interface CaptureItem {
   id: string;
@@ -72,6 +72,11 @@ export const CaptureShowcase: React.FC = () => {
             </React.Fragment>
           ))}
         </ol>
+
+        <p className="binge-flow-note">
+          <ClockIcon size={14} />
+          <span>First login to the app takes 30–40 sec—wait briefly without closing it.</span>
+        </p>
       </div>
     </section>
   );
