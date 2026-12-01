@@ -57,7 +57,7 @@ export function normalizeAppRoute(pathname: string): LegalRoute {
   return match ? match.path : '/';
 }
 
-const LAST_UPDATED = 'November 30, 2026';
+const LAST_UPDATED = 'December 1, 2026';
 
 function getMerchantInfo() {
   const env = import.meta.env;
@@ -167,7 +167,7 @@ export const LegalPageView: React.FC<LegalPagesProps> = ({ route, onNavigate }) 
             )}
             <div className="legal-meta-bar">
               <span>Effective Date: {LAST_UPDATED}</span>
-              <span>Plan Price: ₹69 INR / Year</span>
+              <span>Active Offer: Free 15-Day Launch Pass (Dec 1–15, 2026)</span>
               <span>Jurisdiction: India</span>
             </div>
           </header>
@@ -287,20 +287,16 @@ export const LegalPageView: React.FC<LegalPagesProps> = ({ route, onNavigate }) 
               </section>
 
               <section className="legal-block">
-                <h2>3. Transparent Pricing &amp; Manual Renewal</h2>
+                <h2>3. Launch Access &amp; Subscription Terms</h2>
                 <ul>
                   <li>
-                    <strong>Free Account:</strong> Creating an account costs ₹0 and lets you review
-                    compatibility and release builds before upgrading.
+                    <strong>Free Account:</strong> Creating an account costs ₹0 and provides a personal Dashboard and referral link.
                   </li>
                   <li>
-                    <strong>Annual Pass:</strong> Priced at <strong>₹69 INR</strong> for 365 days of
-                    signed downloads and automatic client updates.
+                    <strong>Free 15-Day Launch Pass (Dec 1 – Dec 15, 2026):</strong> Priced at <strong>₹0 INR</strong> for 15 calendar days of signed downloads across up to 3 personal devices. Online card/UPI billing is currently paused while migrating payment gateways.
                   </li>
                   <li>
-                    <strong>No Surprise Auto-Debit:</strong> Passes do not enroll you in hidden
-                    recurring mandates. Purchasing another pass while active extends your expiry
-                    date by 365 additional days.
+                    <strong>Referral Bonus Extensions:</strong> Verified member invitations extend active licenses without recurring auto-debits or card mandates.
                   </li>
                 </ul>
               </section>

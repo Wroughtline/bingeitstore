@@ -1,7 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 
 interface RolodexHeroProps {
-  priceInr: number;
+  offerDays?: number;
+  offerActive?: boolean;
   hasActiveLicense: boolean;
   onPrimaryAction: () => void;
 }
@@ -11,7 +12,8 @@ interface RolodexHeroProps {
  * on scroll to reveal the portal background, emerging posters, and Hero dock.
  */
 export const RolodexHero: React.FC<RolodexHeroProps> = ({
-  priceInr,
+  offerDays = 15,
+  offerActive = true,
   hasActiveLicense,
   onPrimaryAction,
 }) => {
@@ -148,10 +150,14 @@ export const RolodexHero: React.FC<RolodexHeroProps> = ({
             </a>
             <button
               type="button"
-              className="btn btn-gradient"
+              className="btn btn-bronze"
               onClick={onPrimaryAction}
             >
-              {hasActiveLicense ? 'DOWNLOADS' : `GET PASS — ₹${priceInr}/YR`}
+              {hasActiveLicense
+                ? 'OPEN DASHBOARD'
+                : offerActive
+                  ? `FREE ${offerDays}-DAY PASS (DEC 1–15)`
+                  : 'SIGN IN TO BINGEIT'}
             </button>
           </div>
         </div>

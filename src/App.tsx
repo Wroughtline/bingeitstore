@@ -1,22 +1,24 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AuthActionPage } from './components/AuthActionPage';
 import { AuthModal } from './components/AuthModal';
-import { NativeAuthPage } from './components/NativeAuthPage';
 import { BackgroundVideo } from './components/BackgroundVideo';
 import { CaptureShowcase } from './components/CaptureShowcase';
 import { CheckoutModal } from './components/CheckoutModal';
 import { DownloadsPanel } from './components/DownloadsPanel';
-import { BrandMark, PlatformIcon } from './components/Icons';
+import { BrandMark, DashboardIcon, PlatformIcon } from './components/Icons';
 import {
   LEGAL_ROUTES,
   LegalPageView,
   normalizeAppRoute,
   type LegalRoute,
 } from './components/LegalPages';
+import { NativeAuthPage } from './components/NativeAuthPage';
+import { OfferClaimModal } from './components/OfferClaimModal';
 import { PassGeneratorPage } from './components/PassGeneratorPage';
 import { PricingSection } from './components/PricingSection';
 import { RolodexHero } from './components/RolodexHero';
 import { ScrollVortex } from './components/ScrollVortex';
+import { DashboardPage } from './components/dashboard/DashboardPage';
 import { signOutAccount, subscribeAuth, type AuthSession } from './lib/firebase';
 import {
   fetchDownloads,
@@ -27,24 +29,24 @@ import {
   type DownloadArtifact,
   type HealthStatus,
   type LicenseRecord,
+  type LicenseSummary,
   type Plan,
 } from './lib/storeApi';
 
 const DEFAULT_PLANS: Plan[] = [
   {
     id: 'personal',
-    name: 'Annual License',
-    priceUsd: 1,
-    priceInr: 69,
-    durationDays: 365,
-    billingCycle: '1 Year',
+    name: '15-Day Launch Pass',
+    priceUsd: 0,
+    priceInr: 0,
+    durationDays: 15,
+    billingCycle: '15 Days',
     maxDevices: 3,
-    summary: 'Full access for 1 year across macOS, Windows, and Android.',
+    summary: 'Free 15-day launch access (Dec 1 – Dec 15, 2026) across macOS, Windows, and Android.',
     features: [
       'macOS Universal, Windows x64/x86 & Android APK',
-      '365 days across up to 3 devices',
-      'Ad-free playback & offline downloads',
-      'Instant Razorpay UPI, cards & netbanking activation',
+      '15 days free across up to 3 devices (Dec 1–15, 2026)',
+      'Track subscription & invite bonuses in Dashboard',
     ],
   },
 ];
@@ -55,12 +57,15 @@ const PLATFORM_TARGETS = [
   { name: 'Android', label: 'ANDROID' },
 ];
 
-type UtilityRoute = '/pass-gen' | '/admin' | '/auth-action' | '/native-auth';
+const REF_STORAGE_KEY = 'bingeit_pending_ref_v1';
+
+type UtilityRoute = '/dashboard' | '/pass-gen' | '/admin' | '/auth-action' | '/native-auth';
 type AppRoute = LegalRoute | UtilityRoute;
 
 function resolveAppRoute(pathname: string): AppRoute {
   const clean = pathname.replace(/\/+$/, '') || '/';
   if (
+    clean === '/dashboard' ||
     clean === '/pass-gen' ||
     clean === '/admin' ||
     clean === '/auth-action' ||
@@ -75,18 +80,49 @@ export function App() {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [license, setLicense] = useState<LicenseRecord | null>(null);
+  const [licenseSummary, setLicenseSummary] = useState<LicenseSummary | null>(null);
   const [artifacts, setArtifacts] = useState<DownloadArtifact[]>([]);
   const [loadingPortal, setLoadingPortal] = useState(false);
   const [portalError, setPortalError] = useState('');
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authInitialMode, setAuthInitialMode] = useState<'signin' | 'signup'>('signin');
+  const [offerModalOpen, setOfferModalOpen] = useState(false);
+  const [pendingOfferAfterAuth, setPendingOfferAfterAuth] = useState(false);
   const [checkoutPlan, setCheckoutPlan] = useState<Plan | null>(null);
   const [pendingCheckoutPlan, setPendingCheckoutPlan] = useState<Plan | null>(null);
+
   const [pendingRedeemCode, setPendingRedeemCode] = useState<string>(() => {
     if (typeof window === 'undefined') return '';
     return new URLSearchParams(window.location.search).get('redeem')?.trim().toUpperCase() || '';
   });
+
+  const [pendingReferralCode, setPendingReferralCode] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    const fromUrl = new URLSearchParams(window.location.search).get('ref')?.trim().toUpperCase() || '';
+    if (fromUrl) {
+      try {
+        localStorage.setItem(REF_STORAGE_KEY, fromUrl);
+      } catch {
+        // ignore storage limits
+      }
+      return fromUrl;
+    }
+    try {
+      return localStorage.getItem(REF_STORAGE_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+
+  const clearPendingReferral = useCallback(() => {
+    setPendingReferralCode('');
+    try {
+      localStorage.removeItem(REF_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  }, []);
 
   const [route, setRoute] = useState<AppRoute>(() =>
     typeof window !== 'undefined' ? resolveAppRoute(window.location.pathname) : '/'
@@ -126,11 +162,13 @@ export function App() {
 
   useEffect(() => {
     const isAdminRoute = route === '/pass-gen' || route === '/admin';
-    const isNoIndexRoute = isAdminRoute || route === '/auth-action' || route === '/native-auth';
+    const isNoIndexRoute = isAdminRoute || route === '/auth-action' || route === '/native-auth' || route === '/dashboard';
     if (route === '/') {
-      document.title = 'BingeIt — Native Streaming Client';
+      document.title = 'BingeIt — Free Dec 1–15 Launch Pass & Cross-Platform Client';
+    } else if (route === '/dashboard') {
+      document.title = 'Dashboard — BingeIt';
     } else if (isAdminRoute) {
-      document.title = 'Pass Generator — BingeIt';
+      document.title = 'Admin Console — BingeIt';
     } else if (route === '/auth-action') {
       document.title = 'Account Security Action — BingeIt';
     } else if (route === '/native-auth') {
@@ -161,6 +199,7 @@ export function App() {
   const syncPortalState = useCallback(async (activeSession: AuthSession | null) => {
     if (!activeSession) {
       setLicense(null);
+      setLicenseSummary(null);
       setArtifacts([]);
       setPortalError('');
       return;
@@ -170,6 +209,7 @@ export function App() {
     try {
       const licRes = await fetchLicenseStatus(activeSession);
       setLicense(licRes.license);
+      setLicenseSummary(licRes.summary || null);
       if (licRes.licensed) {
         const dlRes = await fetchDownloads(activeSession);
         setArtifacts(dlRes.artifacts);
@@ -231,7 +271,20 @@ export function App() {
 
   const plans = health?.plans?.length ? health.plans : DEFAULT_PLANS;
   const activePlan = plans[0];
-  const hasActiveLicense = license?.status === 'active';
+  const offer = health?.offer;
+  const offerDays = offer?.durationDays ?? 15;
+  const offerActive = offer ? offer.active : true;
+  const hasActiveLicense = licenseSummary ? licenseSummary.active : license?.status === 'active';
+
+  function openOfferFlow() {
+    if (!session) {
+      setPendingOfferAfterAuth(true);
+      setAuthInitialMode('signup');
+      setAuthModalOpen(true);
+      return;
+    }
+    setOfferModalOpen(true);
+  }
 
   function openBuyFlow(plan: Plan) {
     if (!session) {
@@ -290,7 +343,7 @@ export function App() {
                 navigateTo('/#pricing');
               }}
             >
-              PRICING
+              LAUNCH OFFER
             </a>
             <a
               href="/#downloads"
@@ -318,9 +371,17 @@ export function App() {
           <div className="nav-actions">
             {session ? (
               <>
-                <span className={`pill nav-email-pill ${hasActiveLicense ? 'pill-ok' : ''}`}>
-                  {session.email}
-                </span>
+                <button
+                  type="button"
+                  className={`btn btn-nav-plain btn-nav-dash ${hasActiveLicense ? 'btn-nav-dash--active' : ''}`}
+                  onClick={() => navigateTo('/dashboard')}
+                >
+                  <DashboardIcon size={14} />
+                  <span>
+                    DASHBOARD
+                    {hasActiveLicense && licenseSummary ? ` · ${licenseSummary.daysRemaining}D` : ''}
+                  </span>
+                </button>
                 <button
                   type="button"
                   className="btn btn-nav-plain"
@@ -343,10 +404,10 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  className="btn btn-gradient"
-                  onClick={() => openBuyFlow(activePlan)}
+                  className="btn btn-bronze"
+                  onClick={openOfferFlow}
                 >
-                  GET PASS
+                  {offerActive ? `FREE ${offerDays}D PASS` : 'SIGN IN'}
                 </button>
               </>
             )}
@@ -358,13 +419,14 @@ export function App() {
         {route === '/' ? (
           <>
             <RolodexHero
-              priceInr={activePlan.priceInr}
+              offerDays={offerDays}
+              offerActive={offerActive}
               hasActiveLicense={hasActiveLicense}
               onPrimaryAction={() => {
                 if (hasActiveLicense) {
-                  document.getElementById('downloads')?.scrollIntoView({ behavior: 'smooth' });
+                  navigateTo('/dashboard');
                 } else {
-                  openBuyFlow(activePlan);
+                  openOfferFlow();
                 }
               }}
             />
@@ -373,13 +435,16 @@ export function App() {
 
             <PricingSection
               plan={activePlan}
+              health={health}
               license={license}
               hasSession={Boolean(session)}
               onSignIn={() => {
                 setAuthInitialMode('signin');
                 setAuthModalOpen(true);
               }}
+              onClaimOffer={openOfferFlow}
               onBuyPlan={openBuyFlow}
+              onOpenDashboard={() => navigateTo('/dashboard')}
             />
 
             <section id="downloads" className="portal-section">
@@ -402,13 +467,14 @@ export function App() {
                   license={license}
                   artifacts={artifacts}
                   error={portalError}
+                  offerDays={offerDays}
+                  offerActive={offerActive}
                   onRequestAuth={() => {
                     setAuthInitialMode('signin');
                     setAuthModalOpen(true);
                   }}
-                  onChoosePlan={() => {
-                    document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' });
-                  }}
+                  onClaimOffer={openOfferFlow}
+                  onOpenDashboard={() => navigateTo('/dashboard')}
                   onRefresh={() => syncPortalState(session)}
                   onRedeemCode={async (code) => {
                     if (!session) return;
@@ -420,6 +486,18 @@ export function App() {
               </div>
             </section>
           </>
+        ) : route === '/dashboard' ? (
+          <DashboardPage
+            session={session}
+            pendingReferralCode={pendingReferralCode}
+            onClearPendingReferral={clearPendingReferral}
+            onRequestAuth={() => {
+              setAuthInitialMode('signin');
+              setAuthModalOpen(true);
+            }}
+            onBackHome={() => navigateTo('/')}
+            onLicenseChanged={() => syncPortalState(session)}
+          />
         ) : route === '/pass-gen' || route === '/admin' ? (
           <PassGeneratorPage
             session={session}
@@ -471,7 +549,7 @@ export function App() {
                   navigateTo('/#pricing');
                 }}
               >
-                PRICING
+                LAUNCH OFFER
               </a>
               <a
                 href="/#downloads"
@@ -482,6 +560,16 @@ export function App() {
                 }}
               >
                 DOWNLOADS
+              </a>
+              <a
+                href="/dashboard"
+                className="footer-link"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo('/dashboard');
+                }}
+              >
+                DASHBOARD
               </a>
             </nav>
             <span className="mono">
@@ -511,7 +599,7 @@ export function App() {
               ))}
             </nav>
             <p className="footer-merchant-note">
-              ₹69 INR / YEAR · DIGITAL SOFTWARE LICENSE ·{' '}
+              DEC 1–15 FREE 15-DAY LAUNCH OFFER · REFERRALS ACTIVE ·{' '}
               <a href={`mailto:${supportEmail}`} className="footer-link">
                 {supportEmail.toUpperCase()}
               </a>
@@ -523,17 +611,38 @@ export function App() {
       <AuthModal
         open={authModalOpen}
         initialMode={authInitialMode}
+        pendingReferralCode={pendingReferralCode}
         onClose={() => {
           setAuthModalOpen(false);
           setPendingCheckoutPlan(null);
+          setPendingOfferAfterAuth(false);
         }}
         onSuccess={() => {
+          if (pendingOfferAfterAuth) {
+            setPendingOfferAfterAuth(false);
+            setOfferModalOpen(true);
+            return;
+          }
           if (pendingCheckoutPlan) {
             const p = pendingCheckoutPlan;
             setPendingCheckoutPlan(null);
             setCheckoutPlan(p);
           }
         }}
+      />
+
+      <OfferClaimModal
+        open={offerModalOpen}
+        session={session}
+        health={health}
+        initialReferralCode={pendingReferralCode}
+        onClose={() => setOfferModalOpen(false)}
+        onActivated={(activated) => {
+          setLicense(activated);
+          clearPendingReferral();
+          syncPortalState(session);
+        }}
+        onOpenDashboard={() => navigateTo('/dashboard')}
       />
 
       <CheckoutModal

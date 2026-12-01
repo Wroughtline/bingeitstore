@@ -2,24 +2,46 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Only the signed-in owner can read their own license entitlement.
-    // Client writes are strictly denied; only verified payment webhooks / backend Admin API activate licenses.
+    // Only the signed-in owner can read their own active, unexpired license entitlement.
+    // Expired or revoked licenses fail closed (403) so native clients re-verify against /api/license.
+    // Client writes are strictly denied; only verified backend Admin API endpoints write licenses.
     match /licenses/{userId} {
-      allow read: if request.auth != null && request.auth.uid == userId;
+      allow read: if request.auth != null
+        && request.auth.uid == userId
+        && resource.data.status == 'active'
+        && (!('expiresAtMs' in resource.data) || resource.data.expiresAtMs > request.time.toMillis());
       allow write: if false;
     }
 
-    // Order replay-prevention ledger is strictly backend-only.
+    // Order, promo, referral, and audit ledgers are strictly backend-only.
     match /processedOrders/{orderId} {
       allow read, write: if false;
     }
 
+    match /referrals/{docId} {
+      allow read, write: if false;
+    }
+
+    match /referralCodes/{code} {
+      allow read, write: if false;
+    }
+
+    match /referralEvents/{eventId} {
+      allow read, write: if false;
+    }
+
+    match /licenseEvents/{eventId} {
+      allow read, write: if false;
+    }
+
+    match /adminConfig/{docId} {
+      allow read, write: if false;
+    }
+
+    // Users can only read their own profile; all profile, referral, and promo state is server-written.
     match /users/{userId} {
       allow read: if request.auth != null && request.auth.uid == userId;
-      allow create, update: if request.auth != null
-        && request.auth.uid == userId
-        && !request.resource.data.keys().hasAny(['licensed', 'plan', 'planId', 'licenseKey', 'status', 'expiresAt']);
-      allow delete: if false;
+      allow write: if false;
     }
 
     match /{document=**} {

@@ -9,8 +9,11 @@ interface DownloadsPanelProps {
   license: LicenseRecord | null;
   artifacts: DownloadArtifact[];
   error: string;
+  offerDays?: number;
+  offerActive?: boolean;
   onRequestAuth: () => void;
-  onChoosePlan: () => void;
+  onClaimOffer: () => void;
+  onOpenDashboard: () => void;
   onRefresh: () => void;
   onRedeemCode?: (code: string) => Promise<void>;
 }
@@ -21,8 +24,11 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
   license,
   artifacts,
   error,
+  offerDays = 15,
+  offerActive = true,
   onRequestAuth,
-  onChoosePlan,
+  onClaimOffer,
+  onOpenDashboard,
   onRefresh,
   onRedeemCode,
 }) => {
@@ -134,10 +140,15 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
               <span className="pill">{session.email}</span>
             </div>
             <p className="section-lead" style={{ fontSize: '0.9375rem' }}>
-              Activate a 1-year pass (₹69) or redeem an activation key to download builds.
+              {offerActive
+                ? `Claim the free ${offerDays}-day launch pass (Dec 1–15, 2026) or redeem an activation key to download builds.`
+                : 'Track invites in your Dashboard or redeem an activation pass key to download builds.'}
             </p>
           </div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-glass" onClick={onOpenDashboard}>
+              OPEN DASHBOARD
+            </button>
             <button type="button" className="btn btn-glass" onClick={onRefresh}>
               REFRESH
             </button>
@@ -153,8 +164,8 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
                 {redeemOpen ? 'CLOSE KEY' : 'REDEEM KEY'}
               </button>
             )}
-            <button type="button" className="btn btn-gradient" onClick={onChoosePlan}>
-              GET PASS
+            <button type="button" className="btn btn-bronze" onClick={onClaimOffer}>
+              {offerActive ? `CLAIM FREE ${offerDays}D PASS` : 'VIEW PASS OPTIONS'}
             </button>
           </div>
         </div>
@@ -206,16 +217,21 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
           </p>
         </div>
 
-        <div className="key-box">
-          <span>{license.licenseKey}</span>
-          <button
-            type="button"
-            className="icon-btn"
-            style={{ width: 28, height: 28 }}
-            aria-label={copied ? 'License key copied' : 'Copy license key'}
-            onClick={copyKey}
-          >
-            {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div className="key-box">
+            <span>{license.licenseKey}</span>
+            <button
+              type="button"
+              className="icon-btn"
+              style={{ width: 28, height: 28 }}
+              aria-label={copied ? 'License key copied' : 'Copy license key'}
+              onClick={copyKey}
+            >
+              {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+            </button>
+          </div>
+          <button type="button" className="btn btn-bronze btn-sm" onClick={onOpenDashboard}>
+            DASHBOARD &amp; REFERRALS
           </button>
         </div>
       </div>

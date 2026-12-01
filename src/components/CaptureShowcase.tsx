@@ -48,7 +48,7 @@ const PLATFORMS: PlatformCard[] = [
     runtime: 'Android 8.0+ · Picture-in-Picture',
     summary:
       'Dedicated Android APK with background Picture-in-Picture playback, adaptive quality switching, and single-account sync.',
-    highlights: ['Direct signed APK package', 'Up to 3 devices on one ₹69 pass'],
+    highlights: ['Direct signed APK package', 'Up to 3 devices on one pass'],
   },
 ];
 

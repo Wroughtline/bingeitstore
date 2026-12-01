@@ -5,6 +5,7 @@ import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  sendEmailVerification,
   signInWithPopup,
   signInWithRedirect,
   getRedirectResult,
@@ -23,6 +24,7 @@ import {
 export interface AuthSession {
   uid: string;
   email: string;
+  emailVerified: boolean;
   mode: 'firebase' | 'sandbox';
   getToken: (forceRefresh?: boolean) => Promise<string>;
 }
@@ -71,7 +73,7 @@ if (isFirebaseConfigured) {
 
 const listeners = new Set<(session: AuthSession | null) => void>();
 
-function readSandboxStored(): { uid: string; email: string; idToken: string } | null {
+function readSandboxStored(): { uid: string; email: string; emailVerified?: boolean; idToken: string } | null {
   try {
     const raw = localStorage.getItem(SANDBOX_STORAGE_KEY);
     if (!raw) return null;
@@ -83,11 +85,12 @@ function readSandboxStored(): { uid: string; email: string; idToken: string } | 
   return null;
 }
 
-function toSandboxSession(stored: { uid: string; email: string; idToken: string } | null): AuthSession | null {
+function toSandboxSession(stored: { uid: string; email: string; emailVerified?: boolean; idToken: string } | null): AuthSession | null {
   if (!stored) return null;
   return {
     uid: stored.uid,
     email: stored.email,
+    emailVerified: stored.emailVerified !== false,
     mode: 'sandbox',
     getToken: async () => stored.idToken,
   };
@@ -98,8 +101,9 @@ function notifySandboxListeners(session: AuthSession | null) {
 }
 
 export function subscribeAuth(cb: (session: AuthSession | null) => void): () => void {
+  listeners.add(cb);
   if (isFirebaseConfigured && fbAuth) {
-    return onAuthStateChanged(fbAuth, (user) => {
+    const unsub = onAuthStateChanged(fbAuth, (user) => {
       if (!user) {
         cb(null);
         return;
@@ -107,13 +111,17 @@ export function subscribeAuth(cb: (session: AuthSession | null) => void): () => 
       cb({
         uid: user.uid,
         email: user.email || '',
+        emailVerified: Boolean(user.emailVerified),
         mode: 'firebase',
         getToken: (forceRefresh = false) => user.getIdToken(forceRefresh),
       });
     });
+    return () => {
+      listeners.delete(cb);
+      unsub();
+    };
   }
 
-  listeners.add(cb);
   cb(toSandboxSession(readSandboxStored()));
   return () => {
     listeners.delete(cb);
@@ -172,7 +180,8 @@ export async function signInAccount(email: string, password: string): Promise<vo
 export async function createAccount(email: string, password: string): Promise<void> {
   if (isFirebaseConfigured && fbAuth) {
     try {
-      await createUserWithEmailAndPassword(fbAuth, email.trim(), password);
+      const cred = await createUserWithEmailAndPassword(fbAuth, email.trim(), password);
+      sendEmailVerification(cred.user).catch(() => {});
       return;
     } catch (err) {
       throw new Error(formatFirebaseAuthError(err));
@@ -185,9 +194,50 @@ export async function createAccount(email: string, password: string): Promise<vo
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Account registration failed.');
-  const stored = { uid: data.uid, email: data.email, idToken: data.idToken };
+  const stored = { uid: data.uid, email: data.email, emailVerified: data.emailVerified !== false, idToken: data.idToken };
   localStorage.setItem(SANDBOX_STORAGE_KEY, JSON.stringify(stored));
   notifySandboxListeners(toSandboxSession(stored));
+}
+
+export async function sendVerificationEmailToUser(): Promise<void> {
+  if (isFirebaseConfigured && fbAuth?.currentUser) {
+    try {
+      await sendEmailVerification(fbAuth.currentUser);
+      return;
+    } catch (err) {
+      throw new Error(formatFirebaseAuthError(err));
+    }
+  }
+  const stored = readSandboxStored();
+  if (!stored) throw new Error('Sign in first to verify email.');
+  const res = await fetch('/api/auth/sandbox-verify', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${stored.idToken}` },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Could not verify email.');
+  const updated = { ...stored, emailVerified: true, idToken: data.idToken || stored.idToken };
+  localStorage.setItem(SANDBOX_STORAGE_KEY, JSON.stringify(updated));
+  notifySandboxListeners(toSandboxSession(updated));
+}
+
+export async function reloadAuthSession(): Promise<{ emailVerified: boolean }> {
+  if (isFirebaseConfigured && fbAuth?.currentUser) {
+    const user = fbAuth.currentUser;
+    await user.reload();
+    await user.getIdToken(true);
+    const updated: AuthSession = {
+      uid: user.uid,
+      email: user.email || '',
+      emailVerified: Boolean(user.emailVerified),
+      mode: 'firebase',
+      getToken: (forceRefresh = false) => user.getIdToken(forceRefresh),
+    };
+    notifySandboxListeners(updated);
+    return { emailVerified: updated.emailVerified };
+  }
+  const stored = readSandboxStored();
+  return { emailVerified: Boolean(stored && stored.emailVerified !== false) };
 }
 
 export async function signInWithGoogle(): Promise<void> {

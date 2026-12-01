@@ -1,35 +1,54 @@
 import React from 'react';
-import type { LicenseRecord, Plan } from '../lib/storeApi';
-import { CheckIcon, ShieldIcon } from './Icons';
+import type { HealthStatus, LicenseRecord, Plan } from '../lib/storeApi';
+import { CheckIcon, GiftIcon, ShieldIcon, UsersIcon } from './Icons';
 
 const IDENTITY_FEATURES = [
-  'Email or Google sign-in',
-  'Cross-platform device linking',
-  'Zero ads or analytics',
-];
-
-const SECURITY_GUARANTEES = [
-  'Zero third-party tracking',
-  'Verified Firebase licensing',
-  'Signed installer downloads',
+  'Google or verified email sign-in',
+  'Personal referral code & dashboard',
+  'Zero ads or tracking telemetry',
 ];
 
 interface PricingSectionProps {
   plan: Plan;
+  health: HealthStatus | null;
   license: LicenseRecord | null;
   hasSession: boolean;
   onSignIn: () => void;
+  onClaimOffer: () => void;
   onBuyPlan: (plan: Plan) => void;
+  onOpenDashboard: () => void;
 }
 
 export const PricingSection: React.FC<PricingSectionProps> = ({
   plan,
+  health,
   license,
   hasSession,
   onSignIn,
+  onClaimOffer,
   onBuyPlan,
+  onOpenDashboard,
 }) => {
-  const isActive = license?.status === 'active' && license.planId === plan.id;
+  const offer = health?.offer;
+  const referrals = health?.referrals;
+  const gatewayActive = Boolean(health?.razorpayConfigured || health?.stripeConfigured || health?.sandboxMode);
+  const showLaunchOffer = Boolean(offer && (offer.active || offer.upcoming || !gatewayActive));
+  const promoDays = offer?.durationDays ?? 15;
+  const referrerDays = referrals?.referrerBonusDays ?? 7;
+  const refereeDays = referrals?.refereeBonusDays ?? 3;
+  const isActive = license?.status === 'active';
+
+  const offerFeatures = [
+    `${promoDays} days free access · macOS, Windows & Android`,
+    `Claim window: Dec 1 – Dec 15, 2026 (up to ${offer?.maxDevices ?? 3} devices)`,
+    'No payment card or UPI mandate required',
+  ];
+
+  const referralFeatures = [
+    `Earn +${referrerDays} extra days per verified friend invite`,
+    ...(refereeDays > 0 ? [`Invited friends receive +${refereeDays} welcome days`] : []),
+    `Track expiry, history & keys in Dashboard`,
+  ];
 
   return (
     <section id="pricing" className="pricing-section">
@@ -37,22 +56,36 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
 
       <div className="container">
         <div className="section-header-block">
-          <h2 className="section-display">PRICING</h2>
+          <div>
+            {showLaunchOffer && (
+              <span className="pill pill-bronze" style={{ marginBottom: 12 }}>
+                <GiftIcon size={12} />
+                {offer?.active
+                  ? `DEC 1 – DEC 15, 2026 · ${promoDays}-DAY FREE LAUNCH PASS LIVE`
+                  : offer?.upcoming
+                    ? `LAUNCHES DEC 1, 2026 · ${promoDays}-DAY FREE PASS`
+                    : 'DEC 1–15 LAUNCH WINDOW CLOSED'}
+              </span>
+            )}
+            <h2 className="section-display">{showLaunchOffer ? 'LAUNCH OFFER' : 'PRICING'}</h2>
+          </div>
           <p className="section-lead">
-            One annual pass across macOS, Windows, and Android.
+            {showLaunchOffer
+              ? `Enjoy BingeIt free for ${promoDays} days across macOS, Windows, and Android, plus earn bonus days by inviting friends.`
+              : 'One pass across macOS, Windows, and Android.'}
           </p>
         </div>
 
         <div className="tiers-grid">
           <article className="tier-card tier-card--glass">
             <div>
-              <h3 className="tier-name">ACCOUNT</h3>
+              <h3 className="tier-name">BINGEIT ID</h3>
               <div className="tier-price-row tabular-nums">
                 <span className="tier-price">₹0</span>
-                <span className="tier-cycle">/ FREE</span>
+                <span className="tier-cycle">/ ACCOUNT</span>
               </div>
               <p className="tier-summary">
-                Create your ID and manage devices before activating a pass.
+                Create your verified ID and track devices, keys, and referrals in Dashboard.
               </p>
               <ul className="tier-list">
                 {IDENTITY_FEATURES.map((feat) => (
@@ -68,24 +101,30 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
               type="button"
               className="btn btn-glass btn-lg"
               style={{ width: '100%' }}
-              onClick={onSignIn}
+              onClick={hasSession ? onOpenDashboard : onSignIn}
             >
-              {hasSession ? 'ACCOUNT ACTIVE' : 'SIGN IN'}
+              {hasSession ? 'OPEN DASHBOARD' : 'SIGN IN / SIGN UP'}
             </button>
           </article>
 
           <article className="tier-card tier-card--growth">
             <div>
-              <h3 className="tier-name">ANNUAL PASS</h3>
+              <h3 className="tier-name">
+                {showLaunchOffer ? `${promoDays}-DAY LAUNCH PASS` : 'ANNUAL PASS'}
+              </h3>
               <div className="tier-price-row tabular-nums">
-                <span className="tier-price">₹{plan.priceInr}</span>
-                <span className="tier-cycle">/ 1 YEAR · ${plan.priceUsd} USD</span>
+                <span className="tier-price">{showLaunchOffer ? '₹0' : `₹${plan.priceInr}`}</span>
+                <span className="tier-cycle">
+                  {showLaunchOffer ? `/ ${promoDays} DAYS · DEC 1–15` : `/ 1 YEAR · $${plan.priceUsd} USD`}
+                </span>
               </div>
               <p className="tier-summary">
-                365 days across macOS, Windows, and Android on up to {plan.maxDevices} devices.
+                {showLaunchOffer
+                  ? `Full native access for ${promoDays} days across desktop and mobile — limited Dec 1–15 launch offer.`
+                  : `365 days across macOS, Windows, and Android on up to ${plan.maxDevices} devices.`}
               </p>
               <ul className="tier-list">
-                {plan.features.slice(0, 3).map((feat) => (
+                {(showLaunchOffer ? offerFeatures : plan.features.slice(0, 3)).map((feat) => (
                   <li key={feat}>
                     <CheckIcon size={15} />
                     <span>{feat}</span>
@@ -94,43 +133,70 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
               </ul>
             </div>
 
-            <button
-              type="button"
-              className="btn btn-light-invert btn-lg"
-              style={{ width: '100%' }}
-              onClick={() => onBuyPlan(plan)}
-              disabled={isActive}
-            >
-              {isActive ? 'ACTIVE PASS' : `GET PASS — ₹${plan.priceInr}`}
-            </button>
+            {isActive ? (
+              <button
+                type="button"
+                className="btn btn-light-invert btn-lg"
+                style={{ width: '100%' }}
+                onClick={onOpenDashboard}
+              >
+                ACTIVE · VIEW IN DASHBOARD
+              </button>
+            ) : showLaunchOffer ? (
+              <button
+                type="button"
+                className="btn btn-light-invert btn-lg"
+                style={{ width: '100%' }}
+                disabled={Boolean(offer && !offer.active)}
+                onClick={onClaimOffer}
+              >
+                {offer?.active !== false
+                  ? `CLAIM FREE ${promoDays}-DAY PASS`
+                  : offer?.upcoming
+                    ? 'OPENS DEC 1, 2026'
+                    : 'OFFER ENDED (USE PASS KEY)'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-light-invert btn-lg"
+                style={{ width: '100%' }}
+                onClick={() => onBuyPlan(plan)}
+              >
+                GET PASS — ₹{plan.priceInr}
+              </button>
+            )}
           </article>
 
           <article id="security" className="tier-card tier-card--glass">
             <div>
-              <h3 className="tier-name">PRIVACY</h3>
+              <h3 className="tier-name">INVITE &amp; EXTEND</h3>
               <div className="tier-price-row tabular-nums">
-                <span className="tier-price">PRIVATE</span>
+                <span className="tier-price">+{referrerDays}D</span>
+                <span className="tier-cycle">/ VERIFIED FRIEND</span>
               </div>
               <p className="tier-summary">
-                No ad networks, no telemetry, and direct encrypted settlement.
+                Share your invite link and extend your subscription without any card or checkout.
               </p>
               <ul className="tier-list">
-                {SECURITY_GUARANTEES.map((item) => (
+                {referralFeatures.map((item) => (
                   <li key={item}>
-                    <ShieldIcon size={15} />
+                    <UsersIcon size={15} />
                     <span>{item}</span>
                   </li>
                 ))}
               </ul>
             </div>
 
-            <a
-              href="#downloads"
+            <button
+              type="button"
               className="btn btn-glass btn-lg"
               style={{ width: '100%' }}
+              onClick={hasSession ? onOpenDashboard : onSignIn}
             >
-              DOWNLOADS
-            </a>
+              <ShieldIcon size={15} />
+              {hasSession ? 'OPEN REFERRAL HUB' : 'GET REFERRAL LINK'}
+            </button>
           </article>
         </div>
       </div>

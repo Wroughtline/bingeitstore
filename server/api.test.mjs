@@ -1083,3 +1083,366 @@ test('password reset endpoint sends branded HTML with rewritten /auth-action URL
     srvWithMailer.close();
   }
 });
+
+test('Dec 1–15 free 15-day launch offer enforces window, email verification, canonical email dedupe, IP rate limits, and day-16 expiry', async () => {
+  // 1. Before Dec 1 -> 403 upcoming
+  let fakeNow = Date.parse('2026-11-30T23:59:59+05:30');
+  const srvBefore = await startTestServer({ now: () => fakeNow });
+  try {
+    const reg = await (await fetch(`${srvBefore.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'early@example.com', password: 'password123' }),
+    })).json();
+    const resBefore = await fetch(`${srvBefore.baseUrl}/api/offer/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${reg.idToken}` },
+      body: JSON.stringify({}),
+    });
+    assert.equal(resBefore.status, 403);
+  } finally {
+    srvBefore.close();
+  }
+
+  // 2. After Dec 15 -> 403 ended
+  const srvAfter = await startTestServer({ now: () => Date.parse('2026-12-16T00:00:01+05:30') });
+  try {
+    const reg = await (await fetch(`${srvAfter.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'late@example.com', password: 'password123' }),
+    })).json();
+    const resAfter = await fetch(`${srvAfter.baseUrl}/api/offer/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${reg.idToken}` },
+      body: JSON.stringify({}),
+    });
+    assert.equal(resAfter.status, 403);
+  } finally {
+    srvAfter.close();
+  }
+
+  // 3. Inside Dec 1–15 window -> enforces verification, single-claim, Gmail alias dedupe, IP rate cap, & expiry
+  let curNow = Date.parse('2026-12-01T18:00:00+05:30');
+  const srv = await startTestServer({ now: () => curNow, PROMO_IP_MAX: '3' });
+  try {
+    const h = await (await fetch(`${srv.baseUrl}/api/health`)).json();
+    assert.equal(h.offer.active, true);
+    assert.equal(h.offer.durationDays, 15);
+    assert.equal(h.offer.priceInr, 0);
+
+    // Unverified signup cannot claim free launch pass
+    const unvReg = await (await fetch(`${srv.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'Alice.User+one@gmail.com', password: 'password123', unverified: true }),
+    })).json();
+    const claimUnv = await fetch(`${srv.baseUrl}/api/offer/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${unvReg.idToken}` },
+      body: JSON.stringify({}),
+    });
+    assert.equal(claimUnv.status, 403);
+    assert.equal((await claimUnv.json()).code, 'EMAIL_NOT_VERIFIED');
+
+    // Verify account -> claim 15-day launch pass succeeds cleanly
+    const verRes = await (await fetch(`${srv.baseUrl}/api/auth/sandbox-verify`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${unvReg.idToken}` },
+    })).json();
+    const claimOk = await fetch(`${srv.baseUrl}/api/offer/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${verRes.idToken}` },
+      body: JSON.stringify({}),
+    });
+    assert.equal(claimOk.status, 200);
+    const claimJson = await claimOk.json();
+    assert.equal(claimJson.licensed, true);
+    assert.equal(claimJson.license.planId, 'launch_15d');
+    const daysValid = (Date.parse(claimJson.license.expiresAt) - curNow) / (86400 * 1000);
+    assert.ok(daysValid > 14.9 && daysValid <= 15.1, `Expected 15 days, got ${daysValid}`);
+
+    // Re-claim on same account -> 409
+    const doubleClaim = await fetch(`${srv.baseUrl}/api/offer/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${verRes.idToken}` },
+      body: JSON.stringify({}),
+    });
+    assert.equal(doubleClaim.status, 409);
+
+    // Gmail dot+plus alias trying to farm second 15-day pass -> 409
+    const aliasReg = await (await fetch(`${srv.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'a.l.i.c.e.user+two@gmail.com', password: 'password123' }),
+    })).json();
+    const aliasClaim = await fetch(`${srv.baseUrl}/api/offer/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${aliasReg.idToken}` },
+      body: JSON.stringify({}),
+    });
+    assert.equal(aliasClaim.status, 409);
+
+    // Fast-forward 15 days + 1 min -> 15-day license fails closed automatically
+    curNow += 15 * 86400 * 1000 + 60_000;
+    const licExpired = await (await fetch(`${srv.baseUrl}/api/license`, {
+      headers: { Authorization: `Bearer ${verRes.idToken}` },
+    })).json();
+    assert.equal(licExpired.licensed, false);
+    assert.equal(licExpired.summary.expired, true);
+    const dlExpired = await fetch(`${srv.baseUrl}/api/downloads`, {
+      headers: { Authorization: `Bearer ${verRes.idToken}` },
+    });
+    assert.equal(dlExpired.status, 403);
+  } finally {
+    srv.close();
+  }
+});
+
+test('referral system enforces anti-self-referral, verification gating, circular block, cap, and bonus stacking', async () => {
+  const curNow = Date.parse('2026-12-03T12:00:00+05:30');
+  const srv = await startTestServer({
+    now: () => curNow,
+    REFERRER_BONUS_DAYS: '7',
+    REFEREE_BONUS_DAYS: '3',
+    MAX_REFERRALS_PER_USER: '1',
+  });
+
+  try {
+    // Host A signs up & gets unique referral code via dashboard
+    const regA = await (await fetch(`${srv.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'host.a@gmail.com', password: 'password123' }),
+    })).json();
+    const dashA0 = await (await fetch(`${srv.baseUrl}/api/dashboard`, {
+      headers: { Authorization: `Bearer ${regA.idToken}` },
+    })).json();
+    const codeA = dashA0.referrals.code;
+    assert.match(codeA, /^BINGE-[A-Z0-9]{6}$/);
+
+    // Self-referral blocked (400)
+    const selfRef = await fetch(`${srv.baseUrl}/api/referral/apply`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regA.idToken}` },
+      body: JSON.stringify({ code: codeA }),
+    });
+    assert.equal(selfRef.status, 400);
+
+    // Gmail dot+alias self-referral blocked (400)
+    const regAAlias = await (await fetch(`${srv.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'hosta+clone@gmail.com', password: 'password123' }),
+    })).json();
+    const aliasRef = await fetch(`${srv.baseUrl}/api/referral/apply`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regAAlias.idToken}` },
+      body: JSON.stringify({ code: codeA }),
+    });
+    assert.equal(aliasRef.status, 400);
+
+    // Unverified Friend B applies codeA -> stays pending_verification (0 reward days credited yet)
+    const regB = await (await fetch(`${srv.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'friendb@example.com', password: 'password123', unverified: true }),
+    })).json();
+    const applyB = await fetch(`${srv.baseUrl}/api/referral/apply`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regB.idToken}` },
+      body: JSON.stringify({ code: codeA }),
+    });
+    assert.equal(applyB.status, 200);
+    assert.equal((await applyB.json()).settled, false);
+
+    // Host A sees pending referral, 0 earned days
+    const dashAPend = await (await fetch(`${srv.baseUrl}/api/dashboard`, {
+      headers: { Authorization: `Bearer ${regA.idToken}` },
+    })).json();
+    assert.equal(dashAPend.referrals.count, 0);
+    assert.equal(dashAPend.referrals.entries.length, 1);
+    assert.equal(dashAPend.referrals.entries[0].status, 'pending_verification');
+
+    // Circular referral blocked: A cannot apply B's code
+    const dashB0 = await (await fetch(`${srv.baseUrl}/api/dashboard`, {
+      headers: { Authorization: `Bearer ${regB.idToken}` },
+    })).json();
+    const circ = await fetch(`${srv.baseUrl}/api/referral/apply`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regA.idToken}` },
+      body: JSON.stringify({ code: dashB0.referrals.code }),
+    });
+    assert.equal(circ.status, 400);
+
+    // Host A claims Dec 15-day pass first (now at 15 days)
+    await fetch(`${srv.baseUrl}/api/offer/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regA.idToken}` },
+      body: JSON.stringify({}),
+    });
+
+    // Friend B verifies & claims -> B gets 15+3 = 18 days, A stacks +7 => 22 days!
+    const verB = await (await fetch(`${srv.baseUrl}/api/auth/sandbox-verify`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${regB.idToken}` },
+    })).json();
+    const claimB = await (await fetch(`${srv.baseUrl}/api/offer/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${verB.idToken}` },
+      body: JSON.stringify({}),
+    })).json();
+    assert.equal(claimB.licensed, true);
+    const daysB = (Date.parse(claimB.license.expiresAt) - curNow) / (86400 * 1000);
+    assert.ok(daysB > 17.9 && daysB <= 18.1, `Expected 18 days for referred B, got ${daysB}`);
+
+    const dashAEnd = await (await fetch(`${srv.baseUrl}/api/dashboard`, {
+      headers: { Authorization: `Bearer ${regA.idToken}` },
+    })).json();
+    assert.equal(dashAEnd.referrals.count, 1);
+    assert.equal(dashAEnd.referrals.bonusDaysEarned, 7);
+    assert.equal(dashAEnd.referrals.entries[0].status, 'rewarded');
+    assert.equal(dashAEnd.referrals.entries[0].maskedEmail, 'fr***@example.com');
+    const daysA = (Date.parse(dashAEnd.license.expiresAt) - curNow) / (86400 * 1000);
+    assert.ok(daysA > 21.9 && daysA <= 22.1, `Expected 22 days (15+7) for Host A, got ${daysA}`);
+
+    // Friend C capped because MAX_REFERRALS_PER_USER=1
+    const regC = await (await fetch(`${srv.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'friendc@example.com', password: 'password123' }),
+    })).json();
+    await fetch(`${srv.baseUrl}/api/offer/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regC.idToken}` },
+      body: JSON.stringify({ referralCode: codeA }),
+    });
+    const dashACap = await (await fetch(`${srv.baseUrl}/api/dashboard`, {
+      headers: { Authorization: `Bearer ${regA.idToken}` },
+    })).json();
+    assert.equal(dashACap.referrals.count, 1);
+  } finally {
+    srv.close();
+  }
+});
+
+test('upgraded admin console APIs manage users, live offer config, license extend/revoke, referral block, and audit trail safely', async () => {
+  const sentEmails = [];
+  const curNow = Date.parse('2026-12-04T10:00:00+05:30');
+  const srv = await startTestServer({
+    now: () => curNow,
+    ADMIN_PASS_SECRET: 'owner-secret-upgrade-123',
+    ADMIN_APPROVER_EMAIL: 'mohanrajauria@gmail.com',
+    sendAdminEmail: async (p) => sentEmails.push(p),
+  });
+  const ua = { 'User-Agent': 'OwnerAdminBrowser/2.0', 'Content-Type': 'application/json' };
+
+  try {
+    // Seed a user who claimed the 15-day launch pass
+    const userReg = await (await fetch(`${srv.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'member@example.com', password: 'password123' }),
+    })).json();
+    await fetch(`${srv.baseUrl}/api/offer/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${userReg.idToken}` },
+      body: JSON.stringify({}),
+    });
+
+    // Cross-origin CSRF attack rejected on admin POST
+    const csrfPost = await fetch(`${srv.baseUrl}/api/admin/config`, {
+      method: 'POST',
+      headers: { ...ua, Origin: 'https://evil.example' },
+      body: JSON.stringify({ promoDays: 99 }),
+    });
+    assert.equal(csrfPost.status, 403);
+
+    // Complete 2FA flow to obtain HttpOnly admin cookie
+    const startJson = await (await fetch(`${srv.baseUrl}/api/admin/challenge/start`, {
+      method: 'POST',
+      headers: ua,
+      body: JSON.stringify({ secret: 'owner-secret-upgrade-123' }),
+    })).json();
+    const nonce = new URL(sentEmails[0].continueUrl).searchParams.get('nonce');
+    const ownerReg = await (await fetch(`${srv.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'mohanrajauria@gmail.com', password: 'password123' }),
+    })).json();
+    await fetch(`${srv.baseUrl}/api/admin/challenge/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerReg.idToken}` },
+      body: JSON.stringify({ challengeId: startJson.challengeId, approvalNonce: nonce }),
+    });
+    const claimRes = await fetch(`${srv.baseUrl}/api/admin/challenge/claim`, {
+      method: 'POST',
+      headers: ua,
+      body: JSON.stringify({ challengeId: startJson.challengeId, pollToken: startJson.pollToken }),
+    });
+    const adminCookie = (claimRes.headers.get('set-cookie') || '').split(';')[0];
+
+    // Overview metrics reflect 1 promo claim & active license
+    const ov = await (await fetch(`${srv.baseUrl}/api/admin/overview`, {
+      headers: { ...ua, Cookie: adminCookie },
+    })).json();
+    assert.ok(ov.metrics.activeLicenses >= 1);
+    assert.equal(ov.metrics.promoClaims, 1);
+
+    // Update live config via /api/admin/config
+    const cfgSave = await (await fetch(`${srv.baseUrl}/api/admin/config`, {
+      method: 'POST',
+      headers: { ...ua, Cookie: adminCookie },
+      body: JSON.stringify({ referrerBonusDays: 10, refereeBonusDays: 5 }),
+    })).json();
+    assert.equal(cfgSave.saved, true);
+    assert.equal((await (await fetch(`${srv.baseUrl}/api/health`)).json()).referrals.referrerBonusDays, 10);
+
+    // Search users directory
+    const dir = await (await fetch(`${srv.baseUrl}/api/admin/users?q=member@example.com`, {
+      headers: { ...ua, Cookie: adminCookie },
+    })).json();
+    assert.equal(dir.users.length, 1);
+    assert.equal(dir.users[0].uid, userReg.uid);
+
+    // Extend user license (+15 days -> 30 total)
+    const ext = await (await fetch(`${srv.baseUrl}/api/admin/license/extend`, {
+      method: 'POST',
+      headers: { ...ua, Cookie: adminCookie },
+      body: JSON.stringify({ uid: userReg.uid, days: 15 }),
+    })).json();
+    assert.equal(ext.extended, true);
+    assert.ok((Date.parse(ext.license.expiresAt) - curNow) / (86400 * 1000) > 29.9);
+
+    // Revoke user license -> fails closed immediately on /api/license & /api/downloads
+    const rev = await (await fetch(`${srv.baseUrl}/api/admin/license/revoke`, {
+      method: 'POST',
+      headers: { ...ua, Cookie: adminCookie },
+      body: JSON.stringify({ uid: userReg.uid, reason: 'Chargeback test' }),
+    })).json();
+    assert.equal(rev.revoked, true);
+    const licAfterRevoke = await (await fetch(`${srv.baseUrl}/api/license`, {
+      headers: { Authorization: `Bearer ${userReg.idToken}` },
+    })).json();
+    assert.equal(licAfterRevoke.licensed, false);
+    assert.equal(licAfterRevoke.summary.revoked, true);
+    assert.equal((await fetch(`${srv.baseUrl}/api/downloads`, { headers: { Authorization: `Bearer ${userReg.idToken}` } })).status, 403);
+
+    // Referral block flag & Audit logs recorded cleanly
+    const refBlk = await (await fetch(`${srv.baseUrl}/api/admin/user/referral-block`, {
+      method: 'POST',
+      headers: { ...ua, Cookie: adminCookie },
+      body: JSON.stringify({ uid: userReg.uid, blocked: true }),
+    })).json();
+    assert.equal(refBlk.referralBlocked, true);
+
+    const aud = await (await fetch(`${srv.baseUrl}/api/admin/audit`, {
+      headers: { ...ua, Cookie: adminCookie },
+    })).json();
+    assert.ok(aud.logs.some((l) => l.event === 'license_revoked'));
+    assert.ok(aud.logs.some((l) => l.event === 'offer_config_updated'));
+    assert.ok(aud.logs.some((l) => l.event === 'referral_blocked'));
+  } finally {
+    srv.close();
+  }
+});

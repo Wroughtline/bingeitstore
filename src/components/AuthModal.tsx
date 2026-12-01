@@ -12,6 +12,7 @@ import { CloseIcon } from './Icons';
 interface AuthModalProps {
   open: boolean;
   initialMode?: 'signin' | 'signup';
+  pendingReferralCode?: string;
   onClose: () => void;
   onSuccess: () => void;
 }
@@ -19,6 +20,7 @@ interface AuthModalProps {
 export const AuthModal: React.FC<AuthModalProps> = ({
   open,
   initialMode = 'signin',
+  pendingReferralCode = '',
   onClose,
   onSuccess,
 }) => {
@@ -137,6 +139,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <CloseIcon />
           </button>
         </div>
+
+        {pendingReferralCode && (
+          <div className="alert alert-ok" role="status" style={{ fontSize: 13 }}>
+            Invite code <strong className="mono">{pendingReferralCode}</strong> ready — verify your email or sign in with Google to apply bonus days.
+          </div>
+        )}
 
         {!isFirebaseConfigured && (
           <div className="alert alert-info">
