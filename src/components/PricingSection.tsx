@@ -49,13 +49,17 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
 
   const referralFeatures = [
     requiresPaid
-      ? `Earn +${referrerDays} extra days when a friend unlocks a Paid Pass or Pass Key`
-      : `Earn +${referrerDays} extra days per verified friend invite`,
+      ? `Earn +${referrerDays} extra ${referrerDays === 1 ? 'day' : 'days'} when a friend unlocks a Paid Pass or Pass Key`
+      : `Earn +${referrerDays} extra ${referrerDays === 1 ? 'day' : 'days'} per verified friend invite`,
     requiresPaid
       ? `Free 15-day launch claims stay strictly capped at ${promoDays} days`
       : `Up to ${referrals?.maxReferralsPerUser ?? 12} rewarded invites per account`,
     ...(refereeDays > 0
-      ? [requiresPaid ? `Invited friends receive +${refereeDays} bonus days on paid upgrade` : `Invited friends receive +${refereeDays} welcome days`]
+      ? [
+          requiresPaid
+            ? `Invited friends receive +${refereeDays} bonus ${refereeDays === 1 ? 'day' : 'days'} on paid upgrade`
+            : `Invited friends receive +${refereeDays} welcome ${refereeDays === 1 ? 'day' : 'days'}`,
+        ]
       : []),
     'Track invite status, keys & expiry in Dashboard',
   ];

@@ -1216,6 +1216,11 @@ main {
 /* ============================================================
    RESPONSIVE BREAKPOINTS
    ============================================================ */
+.icon-btn.mobile-menu-toggle {
+  display: none;
+  border-radius: 999px;
+}
+
 @media (max-width: 1120px) {
   .nav-links {
     gap: 1.35rem;
@@ -1245,7 +1250,7 @@ main {
   .nav-email-pill {
     display: none;
   }
-  .mobile-menu-toggle {
+  .icon-btn.mobile-menu-toggle {
     display: inline-flex;
     min-width: 44px;
     min-height: 44px;
