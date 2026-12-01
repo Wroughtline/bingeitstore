@@ -1,4 +1,5 @@
 import React from 'react';
+import { ArrowRightIcon, DownloadIcon, GiftIcon, PlayIcon, UsersIcon } from './Icons';
 
 export interface CaptureItem {
   id: string;
@@ -11,6 +12,33 @@ export interface CaptureItem {
   caption?: string;
 }
 
+const FLOW_STEPS = [
+  {
+    num: '01',
+    title: 'SIGN IN',
+    desc: 'Log in with Google or verified email.',
+    icon: <UsersIcon size={15} />,
+  },
+  {
+    num: '02',
+    title: 'CLAIM PASS',
+    desc: 'Activate free 15-day launch pass or key.',
+    icon: <GiftIcon size={15} />,
+  },
+  {
+    num: '03',
+    title: 'DOWNLOAD',
+    desc: 'Grab macOS, Windows, or Android installer.',
+    icon: <DownloadIcon size={15} />,
+  },
+  {
+    num: '04',
+    title: 'INSTALL & BINGE',
+    desc: 'Open app, sign in once, and stream.',
+    icon: <PlayIcon size={15} />,
+  },
+];
+
 export const CaptureShowcase: React.FC = () => {
   return (
     <section id="showcase" className="editorial-section">
@@ -19,7 +47,31 @@ export const CaptureShowcase: React.FC = () => {
           <h2 className="section-display">HOW TO BINGE ?</h2>
         </div>
 
-        <div className="showcase-blank" aria-hidden="true" />
+        <ol className="binge-flow" aria-label="How to download and start using BingeIt">
+          {FLOW_STEPS.map((step, idx) => (
+            <React.Fragment key={step.num}>
+              <li className="binge-flow-node">
+                <div className="binge-flow-top">
+                  <span className="mono binge-flow-num">{step.num}</span>
+                  <span className="binge-flow-icon" aria-hidden="true">
+                    {step.icon}
+                  </span>
+                </div>
+                <div className="binge-flow-copy">
+                  <h3 className="binge-flow-title">{step.title}</h3>
+                  <p className="binge-flow-desc">{step.desc}</p>
+                </div>
+              </li>
+              {idx < FLOW_STEPS.length - 1 && (
+                <li className="binge-flow-connector" aria-hidden="true">
+                  <span className="binge-flow-arrow">
+                    <ArrowRightIcon size={14} />
+                  </span>
+                </li>
+              )}
+            </React.Fragment>
+          ))}
+        </ol>
       </div>
     </section>
   );

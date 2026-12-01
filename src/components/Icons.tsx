@@ -150,6 +150,19 @@ export const ExpandIcon: React.FC<IconProps> = ({ size = 15 }) => (
   </svg>
 );
 
+export const ArrowRightIcon: React.FC<IconProps> = ({ size = 15 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <line x1="5" y1="12" x2="19" y2="12" />
+    <polyline points="12 5 19 12 12 19" />
+  </svg>
+);
+
+export const PlayIcon: React.FC<IconProps> = ({ size = 15 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <polygon points="6 4 20 12 6 20 6 4" />
+  </svg>
+);
+
 export const PlatformIcon: React.FC<{ platform: string }> = ({ platform }) => {
   const key = platform.toLowerCase();
   if (key.includes('mac')) {

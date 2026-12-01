@@ -2950,3 +2950,163 @@ input:focus-visible {
     transform: none;
   }
 }
+
+/* ============================================================
+   HOW TO BINGE ? (Concise 4-Step Download Flowchart)
+   ============================================================ */
+.binge-flow {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 0.55rem;
+  align-items: stretch;
+}
+
+.binge-flow-node {
+  min-width: 0;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(11, 11, 15, 0.86);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  padding: 1rem 1.05rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.75rem;
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.binge-flow-node:hover {
+  border-color: rgba(232, 145, 60, 0.55);
+  transform: translateY(-2px);
+}
+
+.binge-flow-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.binge-flow-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.18rem 0.52rem;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 145, 60, 0.42);
+  background: rgba(232, 145, 60, 0.12);
+  color: #F4B97A;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.binge-flow-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink);
+  flex-shrink: 0;
+}
+
+.binge-flow-copy {
+  min-width: 0;
+}
+
+.binge-flow-title {
+  margin: 0 0 0.25rem;
+  font-size: 0.88rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.binge-flow-desc {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 400;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.76);
+}
+
+.binge-flow-connector {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.binge-flow-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 145, 60, 0.35);
+  background: rgba(12, 12, 16, 0.86);
+  color: #F4B97A;
+}
+
+@media (max-width: 900px) {
+  .binge-flow {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+  .binge-flow-node {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 0.72rem 0.88rem;
+    border-radius: 13px;
+    gap: 0.8rem;
+  }
+  .binge-flow-node:hover {
+    transform: none;
+  }
+  .binge-flow-top {
+    flex-shrink: 0;
+    gap: 0.45rem;
+  }
+  .binge-flow-icon {
+    width: 28px;
+    height: 28px;
+  }
+  .binge-flow-title {
+    margin-bottom: 0.12rem;
+    font-size: 0.78rem;
+  }
+  .binge-flow-desc {
+    font-size: 0.75rem;
+    line-height: 1.38;
+  }
+  .binge-flow-connector {
+    padding: 0.05rem 0;
+  }
+  .binge-flow-arrow {
+    width: 24px;
+    height: 24px;
+  }
+  .binge-flow-arrow svg {
+    transform: rotate(90deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .binge-flow-node {
+    transition: none;
+  }
+  .binge-flow-node:hover {
+    transform: none;
+  }
+}
