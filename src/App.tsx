@@ -512,7 +512,7 @@ export function App() {
                 navigateTo('/#downloads');
               }}
             >
-              DOWNLOADS
+              DOWNLOAD
             </a>
             <a
               href="/contact"
@@ -624,7 +624,7 @@ export function App() {
                 navigateTo('/#downloads');
               }}
             >
-              DOWNLOADS
+              DOWNLOAD
             </a>
             <a
               href="/dashboard"
@@ -719,7 +719,7 @@ export function App() {
             <section id="downloads" className="portal-section">
               <div className="container">
                 <div className="portal-header-row">
-                  <h2 className="portal-heading">DOWNLOADS</h2>
+                  <h2 className="portal-heading">DOWNLOAD</h2>
                   <div className="platform-pills" aria-label="Platforms">
                     {PLATFORM_TARGETS.map((item) => (
                       <span className="pill" key={item.name}>
@@ -838,7 +838,7 @@ export function App() {
                   navigateTo('/#downloads');
                 }}
               >
-                DOWNLOADS
+                DOWNLOAD
               </a>
               <a
                 href="/dashboard"
