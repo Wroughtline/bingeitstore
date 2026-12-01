@@ -12,7 +12,7 @@ export const RolodexHero: React.FC = () => {
   const wordmarkRef = useRef<HTMLDivElement>(null);
   const bingeRef = useRef<HTMLImageElement>(null);
   const itRef = useRef<HTMLImageElement>(null);
-  const cueRef = useRef<HTMLButtonElement>(null);
+  const cueRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const prefersReduced =
@@ -116,16 +116,18 @@ export const RolodexHero: React.FC = () => {
           />
         </div>
 
-        <button
-          ref={cueRef}
-          type="button"
-          className="portal-cue"
-          onClick={openPortal}
-          aria-label="Scroll to enter BingeIt"
-        >
-          <span>SCROLL TO ENTER</span>
-          <span className="portal-cue-arrow" aria-hidden="true">↓</span>
-        </button>
+        <div ref={cueRef} className="portal-cue-group">
+          <span className="portal-cue-hint">Scroll down or tap to open</span>
+          <button
+            type="button"
+            className="portal-cue"
+            onClick={openPortal}
+            aria-label="Scroll to enter BingeIt"
+          >
+            <span>SCROLL TO ENTER</span>
+            <span className="portal-cue-arrow" aria-hidden="true">↓</span>
+          </button>
+        </div>
       </div>
     </section>
   );

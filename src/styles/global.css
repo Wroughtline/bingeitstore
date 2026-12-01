@@ -422,20 +422,41 @@ main > :not(.portal-track) {
   margin-left: calc(-24 / 254 * var(--logo-h));
 }
 
-.portal-cue {
+.portal-cue-group {
   position: absolute;
-  bottom: 2rem;
+  bottom: clamp(1.35rem, 3.5svh, 2rem);
   left: 50%;
   transform: translateX(-50%);
   z-index: 35;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  pointer-events: auto;
+}
+
+.portal-cue-hint {
+  font-family: var(--font-sans);
+  font-size: 0.67rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(237, 231, 220, 0.7);
+  text-align: center;
+  pointer-events: none;
+}
+
+.portal-cue {
   display: inline-flex;
   align-items: center;
   gap: 0.55rem;
   padding: 0.55rem 1.05rem;
   border-radius: 999px;
-  border: 1px solid rgba(237, 231, 220, 0.16);
-  background: rgba(10, 12, 14, 0.68);
-  color: #9EA5A8;
+  border: 1px solid rgba(237, 231, 220, 0.28);
+  background: rgba(10, 12, 14, 0.76);
+  color: #E4DFD6;
   font-family: var(--font-sans);
   font-size: 0.6875rem;
   font-weight: 700;
@@ -493,6 +514,7 @@ main > :not(.portal-track) {
   }
   .portal-panel,
   .portal-wordmark,
+  .portal-cue-group,
   .portal-cue {
     display: none;
   }
@@ -2765,8 +2787,15 @@ input:focus-visible {
   .vortex-card {
     width: clamp(68px, 18vw, 94px);
   }
+  .portal-cue-group {
+    bottom: 1.45rem;
+    gap: 0.38rem;
+  }
+  .portal-cue-hint {
+    font-size: 0.59rem;
+    letter-spacing: 0.12em;
+  }
   .portal-cue {
-    bottom: 1.5rem;
     padding: 0.45rem 0.88rem;
     font-size: 0.625rem;
     letter-spacing: 0.16em;
