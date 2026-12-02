@@ -17,16 +17,17 @@ export function fetchAdminSession() {
   return apiFetch<AdminSessionStatus>('/api/admin/session');
 }
 
-export function startAdminChallenge(secret: string) {
+export function startAdminChallenge(secret: string, approver?: string) {
   return apiFetch<AdminChallengeStart>('/api/admin/challenge/start', {
     method: 'POST',
-    body: JSON.stringify({ secret }),
+    body: JSON.stringify(approver ? { secret, approver } : { secret }),
   });
 }
 
-export function inspectAdminChallenge(challengeId: string, nonce: string) {
-  const qs = new URLSearchParams({ id: challengeId, nonce }).toString();
-  return apiFetch<AdminChallengeInspect>(`/api/admin/challenge/inspect?${qs}`);
+export function inspectAdminChallenge(challengeId: string, nonce: string, approverTag = '') {
+  const params = new URLSearchParams({ id: challengeId, nonce });
+  if (approverTag) params.set('approver', approverTag);
+  return apiFetch<AdminChallengeInspect>(`/api/admin/challenge/inspect?${params.toString()}`);
 }
 
 export function approveAdminChallenge(

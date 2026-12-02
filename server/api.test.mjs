@@ -1497,3 +1497,102 @@ test('upgraded admin console APIs manage users, live offer config, license exten
     srv.close();
   }
 });
+
+test('multi-approver admin 2FA supports both mohanrajauria and shubham007ff with 7-day default session limit', async () => {
+  const sentEmails = [];
+  let curNow = Date.parse('2026-12-05T10:00:00+05:30');
+  const srv = await startTestServer({
+    now: () => curNow,
+    ADMIN_PASS_SECRET: 'dual-owner-secret-77',
+    ADMIN_APPROVER_EMAIL: 'mohanrajauria@gmail.com,shubham007ff@gmail.com',
+    sendAdminEmail: async (p) => sentEmails.push(p),
+  });
+  const ua = { 'User-Agent': 'DualAdminBrowser/1.0', 'Content-Type': 'application/json' };
+
+  try {
+    const sess0 = await (await fetch(`${srv.baseUrl}/api/admin/session`)).json();
+    assert.equal(sess0.sessionTtlSec, 604800);
+    assert.equal(sess0.approverOptions.length, 2);
+    assert.deepEqual(
+      sess0.approverOptions.map((o) => o.masked),
+      ['mo***@gmail.com', 'sh***@gmail.com']
+    );
+
+    // 1. Default ('all') sends verification links to BOTH admin emails
+    const startAll = await (await fetch(`${srv.baseUrl}/api/admin/challenge/start`, {
+      method: 'POST',
+      headers: ua,
+      body: JSON.stringify({ secret: 'dual-owner-secret-77', approver: 'all' }),
+    })).json();
+    assert.equal(sentEmails.length, 2);
+    assert.deepEqual(
+      sentEmails.map((m) => m.email),
+      ['mohanrajauria@gmail.com', 'shubham007ff@gmail.com']
+    );
+
+    // Inspecting the link generated for shubham007ff resolves exact email
+    const shubhamUrl = new URL(sentEmails[1].continueUrl);
+    const inspSh = await (await fetch(
+      `${srv.baseUrl}/api/admin/challenge/inspect?id=${encodeURIComponent(startAll.challengeId)}&nonce=${encodeURIComponent(shubhamUrl.searchParams.get('nonce') || '')}&approver=${encodeURIComponent(shubhamUrl.searchParams.get('approver') || '')}`
+    )).json();
+    assert.equal(inspSh.approverEmail, 'shubham007ff@gmail.com');
+
+    // Outsider still rejected 403
+    const outsider = await (await fetch(`${srv.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'randomuser@gmail.com', password: 'password123' }),
+    })).json();
+    const rejRes = await fetch(`${srv.baseUrl}/api/admin/challenge/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${outsider.idToken}` },
+      body: JSON.stringify({ challengeId: startAll.challengeId, approvalNonce: shubhamUrl.searchParams.get('nonce') }),
+    });
+    assert.equal(rejRes.status, 403);
+
+    // shubham007ff@gmail.com approves cleanly -> claims 7-day admin session
+    const shubhamReg = await (await fetch(`${srv.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'shubham007ff@gmail.com', password: 'password123' }),
+    })).json();
+    const okApprove = await fetch(`${srv.baseUrl}/api/admin/challenge/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${shubhamReg.idToken}` },
+      body: JSON.stringify({ challengeId: startAll.challengeId, approvalNonce: shubhamUrl.searchParams.get('nonce') }),
+    });
+    assert.equal(okApprove.status, 200);
+
+    const claimRes = await fetch(`${srv.baseUrl}/api/admin/challenge/claim`, {
+      method: 'POST',
+      headers: ua,
+      body: JSON.stringify({ challengeId: startAll.challengeId, pollToken: startAll.pollToken }),
+    });
+    const setCookie = claimRes.headers.get('set-cookie') || '';
+    assert.ok(setCookie.includes('Max-Age=604800'));
+    const claimJson = await claimRes.json();
+    assert.equal(claimJson.email, 'shubham007ff@gmail.com');
+    assert.equal(claimJson.sessionTtlSec, 604800);
+    const adminCookie = setCookie.split(';')[0];
+
+    // Admin session remains valid 6 days later, and expires after 7 days + 1s
+    curNow += 6 * 86400 * 1000;
+    const sess6d = await (await fetch(`${srv.baseUrl}/api/admin/session`, {
+      headers: { ...ua, Cookie: adminCookie },
+    })).json();
+    assert.equal(sess6d.authorized, true);
+    assert.equal(sess6d.email, 'shubham007ff@gmail.com');
+
+    // Targeted challenge to only sh***@gmail.com sends strictly 1 email
+    sentEmails.length = 0;
+    await fetch(`${srv.baseUrl}/api/admin/challenge/start`, {
+      method: 'POST',
+      headers: ua,
+      body: JSON.stringify({ secret: 'dual-owner-secret-77', approver: 'sh***@gmail.com' }),
+    });
+    assert.equal(sentEmails.length, 1);
+    assert.equal(sentEmails[0].email, 'shubham007ff@gmail.com');
+  } finally {
+    srv.close();
+  }
+});

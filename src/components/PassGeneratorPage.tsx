@@ -33,6 +33,7 @@ export const PassGeneratorPage: React.FC<PassGeneratorPageProps> = ({
   const [approvalParams] = useState<{
     challengeId: string;
     nonce: string;
+    approverTag: string;
     rawUrl: string;
     isEmailLink: boolean;
   } | null>(() => {
@@ -40,9 +41,10 @@ export const PassGeneratorPage: React.FC<PassGeneratorPageProps> = ({
     const sp = new URLSearchParams(window.location.search);
     const approveId = sp.get('approve')?.trim() || '';
     const nonce = sp.get('nonce')?.trim() || '';
+    const approverTag = sp.get('approver')?.trim() || '';
     if (!approveId || !nonce) return null;
     const rawUrl = window.location.href;
-    return { challengeId: approveId, nonce, rawUrl, isEmailLink: isAdminApprovalEmailLink(rawUrl) };
+    return { challengeId: approveId, nonce, approverTag, rawUrl, isEmailLink: isAdminApprovalEmailLink(rawUrl) };
   });
 
   useEffect(() => {
@@ -114,7 +116,7 @@ export const PassGeneratorPage: React.FC<PassGeneratorPageProps> = ({
               <BingeWord>BINGEIT</BingeWord> ADMIN CONSOLE
             </h1>
             <p className="legal-lead" style={{ marginBottom: 0 }}>
-              Protected by owner passcode + email verification to {adminStatus?.approverMasked || 'mo***@gmail.com'}.
+              Protected by owner passcode + email verification to {adminStatus?.approverMasked || 'authorized owner email'}.
             </p>
           </header>
 
@@ -135,7 +137,7 @@ export const PassGeneratorPage: React.FC<PassGeneratorPageProps> = ({
                   </span>
                   {adminStatus?.expiresAtMs ? (
                     <span className="pill tabular-nums">
-                      SESSION UNTIL {new Date(adminStatus.expiresAtMs).toLocaleTimeString('en-IN')}
+                      SESSION UNTIL {new Date(adminStatus.expiresAtMs).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
                     </span>
                   ) : null}
                 </div>

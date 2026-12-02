@@ -18,8 +18,23 @@ import { LockIcon, ShieldIcon } from '../Icons';
 interface ApprovalParams {
   challengeId: string;
   nonce: string;
+  approverTag?: string;
   rawUrl: string;
   isEmailLink: boolean;
+}
+
+function formatSessionWindow(ttlSec?: number): string {
+  const secs = Number(ttlSec || 604800);
+  if (secs >= 86400 && secs % 86400 === 0) {
+    const days = secs / 86400;
+    return `${days} ${days === 1 ? 'DAY' : 'DAYS'}`;
+  }
+  if (secs >= 3600 && secs % 3600 === 0) {
+    const hrs = secs / 3600;
+    return `${hrs} ${hrs === 1 ? 'HOUR' : 'HOURS'}`;
+  }
+  const mins = Math.max(1, Math.round(secs / 60));
+  return `${mins} ${mins === 1 ? 'MINUTE' : 'MINUTES'}`;
 }
 
 interface AdminAuthGateProps {
@@ -36,6 +51,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
   onSessionClaimed,
 }) => {
   const [secretInput, setSecretInput] = useState('');
+  const [selectedApprover, setSelectedApprover] = useState<string>('all');
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState('');
   const [pendingChallenge, setPendingChallenge] = useState<AdminChallengeStart | null>(null);
@@ -48,7 +64,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
 
   useEffect(() => {
     if (!approvalParams) return;
-    inspectAdminChallenge(approvalParams.challengeId, approvalParams.nonce)
+    inspectAdminChallenge(approvalParams.challengeId, approvalParams.nonce, approvalParams.approverTag || '')
       .then((info) => setInspectInfo(info))
       .catch((err) => {
         setInspectError(err instanceof Error ? err.message : 'Invalid or expired verification link.');
@@ -104,7 +120,10 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
     setAuthError('');
     setAuthBusy(true);
     try {
-      const ch = await startAdminChallenge(cleaned);
+      const targetChoice = (adminStatus?.approverOptions && adminStatus.approverOptions.length > 1)
+        ? selectedApprover
+        : undefined;
+      const ch = await startAdminChallenge(cleaned, targetChoice);
       setPendingChallenge(ch);
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Could not send 2FA verification.');
@@ -168,7 +187,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
 
         {approvedDone ? (
           <div className="alert alert-ok" role="status">
-            <strong>APPROVED FOR 30 MINUTES</strong>
+            <strong>APPROVED FOR {formatSessionWindow(inspectInfo?.sessionTtlSec ?? adminStatus?.sessionTtlSec)}</strong>
             <div style={{ marginTop: 4 }}>
               Return to the browser tab where you requested access — it unlocks automatically within 2–3 seconds.
             </div>
@@ -271,9 +290,41 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
       ) : (
         <>
           <p className="passgen-card-desc">
-            Passcode alone cannot unlock this console. After passcode check, a single-use approval email is sent to <strong>{adminStatus?.approverMasked || 'mo***@gmail.com'}</strong>.
+            Passcode alone cannot unlock this console. After passcode check, a single-use approval email is sent to{' '}
+            <strong>{adminStatus?.approverMasked || 'authorized owner email'}</strong>{' '}
+            (unlocks session for <strong>{formatSessionWindow(adminStatus?.sessionTtlSec).toLowerCase()}</strong>).
           </p>
           <form onSubmit={handleStart2FA}>
+            {adminStatus?.approverOptions && adminStatus.approverOptions.length > 1 ? (
+              <div className="field">
+                <label>Verification Email Recipient</label>
+                <div className="admin-tabs-bar" role="radiogroup" aria-label="Select verification inbox" style={{ marginBottom: 4 }}>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={selectedApprover === 'all'}
+                    className={`tab-btn ${selectedApprover === 'all' ? 'tab-btn-active' : ''}`}
+                    onClick={() => setSelectedApprover('all')}
+                    disabled={authBusy}
+                  >
+                    Both Emails
+                  </button>
+                  {adminStatus.approverOptions.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selectedApprover === opt.id}
+                      className={`tab-btn ${selectedApprover === opt.id ? 'tab-btn-active' : ''}`}
+                      onClick={() => setSelectedApprover(opt.id)}
+                      disabled={authBusy}
+                    >
+                      {opt.masked}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
             <div className="field">
               <label htmlFor="admin-secret-input">Owner Passcode (Factor 1)</label>
               <input

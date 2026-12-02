@@ -166,6 +166,8 @@ export interface AdminSessionStatus {
   method: '2fa_email' | null;
   twoFactorRequired?: boolean;
   approverMasked?: string;
+  approverOptions?: { id: string; masked: string }[];
+  sessionTtlSec?: number;
   adminConfigured: boolean;
   secretConfigured: boolean;
   firestoreAdminConfigured: boolean;
@@ -179,6 +181,7 @@ export interface AdminChallengeStart {
   pollToken: string;
   expiresAtMs: number;
   approverMasked: string;
+  sessionTtlSec?: number;
 }
 
 export interface AdminChallengeInspect {
@@ -189,6 +192,7 @@ export interface AdminChallengeInspect {
   requesterUaSummary: string;
   requesterIpMasked: string;
   approverEmail: string;
+  sessionTtlSec?: number;
 }
 
 export interface AdminEditableConfig {

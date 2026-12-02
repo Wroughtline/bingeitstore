@@ -5,6 +5,7 @@ import {
   VALID_EMAIL_RE,
   VALID_PASS_KEY_RE,
   VALID_UID_RE,
+  canonicalizeEmail,
   clientIp,
   formatAdminCookie,
   generateLicenseKey,
@@ -61,6 +62,38 @@ export function handleAdminRoute(ctx) {
     };
   }
 
+  function resolveTargetApprovers(requested) {
+    const list = Array.isArray(cfg.adminApproverEmails) && cfg.adminApproverEmails.length
+      ? cfg.adminApproverEmails
+      : [cfg.adminApproverEmail];
+    const cleanReq = String(requested || '').trim().toLowerCase();
+    if (!cleanReq || cleanReq === 'all' || cleanReq === 'both') {
+      return list;
+    }
+    const matched = list.find((em) => (
+      em === cleanReq ||
+      canonicalizeEmail(em) === canonicalizeEmail(cleanReq) ||
+      maskEmail(em).toLowerCase() === cleanReq
+    ));
+    if (!matched) {
+      throw new HttpError(400, 'Selected verification email is not an authorized admin approver.');
+    }
+    return [matched];
+  }
+
+  function resolveInspectApproverEmail(rec, tagParam) {
+    const candidates = Array.isArray(rec.approverEmails) && rec.approverEmails.length
+      ? rec.approverEmails
+      : [rec.approverEmail || cfg.adminApproverEmail];
+    const cleanTag = String(tagParam || '').trim().toLowerCase();
+    if (!cleanTag) return candidates[0];
+    return candidates.find((em) => (
+      sha256Hex(em).slice(0, 12) === cleanTag ||
+      maskEmail(em).toLowerCase() === cleanTag ||
+      em.toLowerCase() === cleanTag
+    )) || candidates[0];
+  }
+
   return async function routeAdmin(req, res, pathname, url, reqOrigin, originAllowed) {
     if (!pathname.startsWith('/api/admin/')) return false;
 
@@ -70,11 +103,14 @@ export function handleAdminRoute(ctx) {
 
     if (pathname === '/api/admin/session' && req.method === 'GET') {
       const authz = await authorizeAdminSession(req);
+      const approverList = cfg.adminApproverEmails || [cfg.adminApproverEmail];
       return sendJson(res, 200, {
         authorized: authz.ok,
         method: authz.method,
         twoFactorRequired: true,
-        approverMasked: maskEmail(cfg.adminApproverEmail),
+        approverMasked: approverList.map(maskEmail).join(' · '),
+        approverOptions: approverList.map((em) => ({ id: maskEmail(em), masked: maskEmail(em) })),
+        sessionTtlSec: cfg.adminSessionTtlSec,
         adminConfigured: Boolean(cfg.adminPassSecret.length >= 8 && cfg.adminApproverEmail),
         secretConfigured: cfg.adminPassSecret.length >= 8,
         firestoreAdminConfigured: repo.useFirestore(),
@@ -105,6 +141,7 @@ export function handleAdminRoute(ctx) {
       }
       await rateLimiter.clearPasscodeFailures(ip);
 
+      const targetEmails = resolveTargetApprovers(body.approver);
       const challengeId = `chg_${crypto.randomBytes(12).toString('hex')}`;
       const approvalNonce = crypto.randomBytes(24).toString('hex');
       const pollToken = crypto.randomBytes(24).toString('hex');
@@ -115,23 +152,40 @@ export function handleAdminRoute(ctx) {
       const requesterIpMasked = maskIp(ip);
       const requesterUaSummary = summarizeUa(ua);
       const continueOrigin = (originAllowed && reqOrigin) ? reqOrigin : (requestOrigin(cfg, req) || cfg.appOrigin);
-      const continueUrl = `${continueOrigin}/pass-gen?approve=${encodeURIComponent(challengeId)}&nonce=${encodeURIComponent(approvalNonce)}`;
+      const baseContinueUrl = `${continueOrigin}/pass-gen?approve=${encodeURIComponent(challengeId)}&nonce=${encodeURIComponent(approvalNonce)}`;
 
-      await mailer.sendAdminApprovalEmail({
-        email: cfg.adminApproverEmail,
-        continueUrl,
-        challengeId,
-        origin: continueOrigin,
-        requesterIpMasked,
-        requesterUaSummary,
-      });
+      const sentRecipients = [];
+      let lastMailErr = null;
+      for (const targetEmail of targetEmails) {
+        const targetContinueUrl = targetEmails.length > 1
+          ? `${baseContinueUrl}&approver=${encodeURIComponent(sha256Hex(targetEmail).slice(0, 12))}`
+          : baseContinueUrl;
+        try {
+          await mailer.sendAdminApprovalEmail({
+            email: targetEmail,
+            continueUrl: targetContinueUrl,
+            challengeId,
+            origin: continueOrigin,
+            requesterIpMasked,
+            requesterUaSummary,
+          });
+          sentRecipients.push(targetEmail);
+        } catch (err) {
+          lastMailErr = err;
+          if (targetEmails.length === 1) throw err;
+        }
+      }
+      if (sentRecipients.length === 0) {
+        throw lastMailErr || new HttpError(502, 'Could not send 2FA verification email.');
+      }
 
       const challengeDoc = {
         id: challengeId,
         status: 'pending',
         approvalNonceHash: sha256Hex(approvalNonce),
         pollTokenHash: sha256Hex(pollToken),
-        approverEmail: cfg.adminApproverEmail,
+        approverEmail: sentRecipients[0],
+        approverEmails: sentRecipients,
         requesterUaHash: uaHash,
         requesterUaSummary,
         requesterIpMasked,
@@ -152,13 +206,15 @@ export function handleAdminRoute(ctx) {
         challengeId,
         pollToken,
         expiresAtMs,
-        approverMasked: maskEmail(cfg.adminApproverEmail),
+        approverMasked: sentRecipients.map(maskEmail).join(' · '),
+        sessionTtlSec: cfg.adminSessionTtlSec,
       });
     }
 
     if (pathname === '/api/admin/challenge/inspect' && req.method === 'GET') {
       const challengeId = String(url.searchParams.get('id') || '').trim();
       const nonce = String(url.searchParams.get('nonce') || '').trim();
+      const approverTag = String(url.searchParams.get('approver') || '').trim();
       if (!/^chg_[a-f0-9]{16,40}$/.test(challengeId) || !nonce) {
         return sendJson(res, 400, { error: 'Invalid verification link parameters.' });
       }
@@ -169,6 +225,7 @@ export function handleAdminRoute(ctx) {
       if (cfg.nowFn() > Number(rec.expiresAtMs || 0)) {
         return sendJson(res, 410, { error: 'This 2FA verification link has expired. Request a new one from the console.' });
       }
+      const resolvedApprover = resolveInspectApproverEmail(rec, approverTag);
       return sendJson(res, 200, {
         challengeId,
         status: rec.status,
@@ -176,7 +233,8 @@ export function handleAdminRoute(ctx) {
         createdAtMs: Number(rec.createdAtMs),
         requesterUaSummary: rec.requesterUaSummary || 'Browser',
         requesterIpMasked: rec.requesterIpMasked || 'unknown',
-        approverEmail: rec.approverEmail || cfg.adminApproverEmail,
+        approverEmail: resolvedApprover,
+        sessionTtlSec: cfg.adminSessionTtlSec,
       });
     }
 
@@ -184,8 +242,12 @@ export function handleAdminRoute(ctx) {
       const user = await authenticateRequest(req);
       if (!user) return sendJson(res, 401, { error: 'Sign in verification via your email link is required.' });
       const userEmail = String(user.email || '').trim().toLowerCase();
-      if (userEmail !== cfg.adminApproverEmail) {
-        return sendJson(res, 403, { error: `Only ${maskEmail(cfg.adminApproverEmail)} can approve admin access.` });
+      const approverSet = cfg.adminApproverEmailSet || new Set([cfg.adminApproverEmail]);
+      const canonicalSet = cfg.adminApproverCanonicalSet || new Set([canonicalizeEmail(cfg.adminApproverEmail)]);
+      const isAuthorizedApprover = approverSet.has(userEmail) || canonicalSet.has(canonicalizeEmail(userEmail));
+      if (!isAuthorizedApprover) {
+        const maskedAllowed = (cfg.adminApproverEmails || [cfg.adminApproverEmail]).map(maskEmail).join(' or ');
+        return sendJson(res, 403, { error: `Only ${maskedAllowed} can approve admin access.` });
       }
       if (!user.emailVerified && !(cfg.sandboxMode && user.mode === 'sandbox')) {
         return sendJson(res, 403, { error: 'Verified owner email session is required.' });
@@ -283,6 +345,7 @@ export function handleAdminRoute(ctx) {
           status: 'claimed',
           authorized: true,
           expiresAtMs: sessionExpiresAtMs,
+          sessionTtlSec: cfg.adminSessionTtlSec,
           adminToken,
           email: sessionDoc.email,
         };

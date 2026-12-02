@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { canonicalizeEmail } from './security.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT_DIR = path.resolve(__dirname, '../..');
@@ -147,6 +148,32 @@ export function createConfig(overrides = {}) {
     String(env.GITHUB_RELEASE_DISCOVERY || '').toLowerCase() === 'true'
   );
 
+  const rawApproverList = String(
+    env.ADMIN_APPROVER_EMAILS || env.ADMIN_APPROVER_EMAIL || 'mohanrajauria@gmail.com,shubham007ff@gmail.com'
+  );
+  const adminApproverEmails = [];
+  const adminApproverEmailSet = new Set();
+  for (const rawItem of rawApproverList.split(',')) {
+    const clean = rawItem.trim().toLowerCase();
+    if (!clean || adminApproverEmailSet.has(clean)) continue;
+    adminApproverEmailSet.add(clean);
+    adminApproverEmails.push(clean);
+  }
+  if (adminApproverEmails.length === 0) {
+    adminApproverEmails.push('mohanrajauria@gmail.com', 'shubham007ff@gmail.com');
+    adminApproverEmailSet.add('mohanrajauria@gmail.com');
+    adminApproverEmailSet.add('shubham007ff@gmail.com');
+  }
+  const adminApproverCanonicalSet = new Set(adminApproverEmails.map((em) => canonicalizeEmail(em)));
+
+  const adminEmailSet = new Set(
+    String(env.ADMIN_EMAILS || env.VITE_SUPPORT_EMAIL || 'mohanrajauria@gmail.com,shubham007ff@gmail.com')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
+  );
+  for (const em of adminApproverEmails) adminEmailSet.add(em);
+
   return {
     port: Number(env.PORT || 8787),
     appOrigin: (env.APP_ORIGIN || 'http://localhost:5173').replace(/\/$/, ''),
@@ -171,8 +198,11 @@ export function createConfig(overrides = {}) {
     stripeWebhookSecret: (env.STRIPE_WEBHOOK_SECRET || '').trim(),
     sandboxMode,
     adminPassSecret: (env.ADMIN_PASS_SECRET || '').trim(),
-    adminApproverEmail: String(env.ADMIN_APPROVER_EMAIL || 'mohanrajauria@gmail.com').trim().toLowerCase(),
-    adminSessionTtlSec: Math.min(3600, Math.max(300, Number(env.ADMIN_SESSION_TTL_SEC || 1800))),
+    adminApproverEmail: adminApproverEmails[0],
+    adminApproverEmails,
+    adminApproverEmailSet,
+    adminApproverCanonicalSet,
+    adminSessionTtlSec: Math.min(2592000, Math.max(300, Number(env.ADMIN_SESSION_TTL_SEC || 604800))),
     sendAdminEmailHook: typeof overrides.sendAdminEmail === 'function' ? overrides.sendAdminEmail : null,
     sendCustomMailHook: typeof overrides.sendCustomMail === 'function' ? overrides.sendCustomMail : null,
     resendApiKey: (env.RESEND_API_KEY || '').trim(),
@@ -182,12 +212,7 @@ export function createConfig(overrides = {}) {
     smtpUser: (env.SMTP_USER || '').trim(),
     smtpPass: (env.SMTP_PASS || '').trim(),
     smtpSecure: String(env.SMTP_SECURE || '').toLowerCase() === 'true' || Number(env.SMTP_PORT || 587) === 465,
-    adminEmails: new Set(
-      String(env.ADMIN_EMAILS || env.VITE_SUPPORT_EMAIL || 'mohanrajauria@gmail.com')
-        .split(',')
-        .map((s) => s.trim().toLowerCase())
-        .filter(Boolean)
-    ),
+    adminEmails: adminEmailSet,
     storeFile: env.STORE_FILE || DEFAULT_STORE_PATH,
     tokenSecret: deriveTokenSecret(env, serviceAccount, razorpayKeySecret),
     tokenSecretConfigured: Boolean((env.STORE_TOKEN_SECRET || '').trim().length >= 16),
