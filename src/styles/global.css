@@ -2679,10 +2679,10 @@ textarea:focus-visible {
 
 .fuss-card {
   border-radius: 18px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(10, 10, 14, 0.86);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #000000;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   padding: clamp(1.15rem, 2.5vw, 1.65rem);
   display: flex;
   flex-direction: column;
@@ -2694,7 +2694,7 @@ textarea:focus-visible {
   font-size: clamp(0.95rem, 1.3vw, 1.08rem);
   font-weight: 400;
   line-height: 1.6;
-  color: rgba(255, 255, 255, 0.9);
+  color: rgba(255, 255, 255, 0.92);
   max-width: 74ch;
 }
 
@@ -2706,8 +2706,8 @@ textarea:focus-visible {
 
 .fuss-stat {
   border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(20, 17, 14, 0.1);
+  background: #FFFFFF;
   padding: 0.75rem 0.9rem;
   display: flex;
   flex-direction: column;
@@ -2719,13 +2719,13 @@ textarea:focus-visible {
   font-weight: 700;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: #F4B97A;
+  color: #8C6239;
 }
 
 .fuss-stat-value {
   font-size: 0.85rem;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.94);
+  color: #14110E;
   line-height: 1.35;
 }
 
@@ -3240,11 +3240,25 @@ textarea:focus-visible {
 }
 
 /* ============================================================
-   HOW TO BINGE ? (Concise 4-Step Download Flowchart)
+   HOW TO BINGE ? (Boxed Single-Row Horizontal 4-Step Flowchart)
    ============================================================ */
+.binge-flow-box {
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #000000;
+  padding: clamp(1.05rem, 2.5vw, 1.55rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+}
+
 .binge-flow {
+  min-width: 0;
+  max-width: 100%;
   margin: 0;
-  padding: 0;
+  padding: 2px 0;
   list-style: none;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
@@ -3253,22 +3267,39 @@ textarea:focus-visible {
 }
 
 .binge-flow-node {
+  position: relative;
   min-width: 0;
   border-radius: 16px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(11, 11, 15, 0.86);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(20, 17, 14, 0.09);
+  background: #FFFFFF;
   padding: 1rem 1.05rem;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 0.75rem;
+  box-shadow: 0 4px 18px -4px rgba(0, 0, 0, 0.14);
   transition: border-color 0.2s ease, transform 0.2s ease;
 }
 
+.binge-flow-node.softly-surface::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+  opacity: 0.12;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.binge-flow-node.softly-surface > * {
+  position: relative;
+  z-index: 2;
+}
+
 .binge-flow-node:hover {
-  border-color: rgba(232, 145, 60, 0.55);
+  border-color: #D9AE80;
   transform: translateY(-2px);
 }
 
@@ -3276,7 +3307,7 @@ textarea:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.45rem;
 }
 
 .binge-flow-num {
@@ -3285,9 +3316,9 @@ textarea:focus-visible {
   justify-content: center;
   padding: 0.18rem 0.52rem;
   border-radius: 999px;
-  border: 1px solid rgba(232, 145, 60, 0.42);
-  background: rgba(232, 145, 60, 0.12);
-  color: #F4B97A;
+  border: 1px solid rgba(217, 174, 128, 0.65);
+  background: #FAF0E0;
+  color: #14110E;
   font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -3300,9 +3331,9 @@ textarea:focus-visible {
   width: 30px;
   height: 30px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--ink);
+  border: 1px solid rgba(20, 17, 14, 0.08);
+  background: #F7F3EC;
+  color: #8C6239;
   flex-shrink: 0;
 }
 
@@ -3312,25 +3343,26 @@ textarea:focus-visible {
 
 .binge-flow-title {
   margin: 0 0 0.25rem;
-  font-size: 0.88rem;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink);
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: #14110E;
 }
 
 .binge-flow-desc {
   margin: 0;
-  font-size: 0.8rem;
+  font-size: 0.84rem;
   font-weight: 400;
   line-height: 1.45;
-  color: rgba(255, 255, 255, 0.76);
+  color: #5C5349;
 }
 
 .binge-flow-connector {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
 .binge-flow-arrow {
@@ -3340,83 +3372,110 @@ textarea:focus-visible {
   width: 28px;
   height: 28px;
   border-radius: 999px;
-  border: 1px solid rgba(232, 145, 60, 0.35);
-  background: rgba(12, 12, 16, 0.86);
-  color: #F4B97A;
+  border: 1px solid rgba(217, 174, 128, 0.55);
+  background: #FFFFFF;
+  color: #8C6239;
 }
 
 @media (max-width: 900px) {
   .binge-flow {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
+    gap: 0.4rem;
   }
   .binge-flow-node {
-    flex-direction: row;
-    align-items: center;
-    justify-content: flex-start;
-    padding: 0.72rem 0.88rem;
-    border-radius: 13px;
-    gap: 0.8rem;
-  }
-  .binge-flow-node:hover {
-    transform: none;
-  }
-  .binge-flow-top {
-    flex-shrink: 0;
-    gap: 0.45rem;
-  }
-  .binge-flow-icon {
-    width: 28px;
-    height: 28px;
-  }
-  .binge-flow-title {
-    margin-bottom: 0.12rem;
-    font-size: 0.78rem;
-  }
-  .binge-flow-desc {
-    font-size: 0.75rem;
-    line-height: 1.38;
-  }
-  .binge-flow-connector {
-    padding: 0.05rem 0;
+    padding: 0.85rem 0.85rem;
+    gap: 0.6rem;
   }
   .binge-flow-arrow {
     width: 24px;
     height: 24px;
   }
-  .binge-flow-arrow svg {
-    transform: rotate(90deg);
+}
+
+@media (max-width: 720px) {
+  .binge-flow {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 0.42rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+    padding: 2px 2px 8px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(217, 174, 128, 0.5) transparent;
+  }
+  .binge-flow::-webkit-scrollbar {
+    height: 4px;
+  }
+  .binge-flow::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: rgba(217, 174, 128, 0.5);
+  }
+  .binge-flow-node {
+    flex: 0 0 clamp(146px, 41vw, 182px);
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: space-between;
+    scroll-snap-align: start;
+    padding: 0.78rem 0.82rem;
+    border-radius: 13px;
+    gap: 0.55rem;
+  }
+  .binge-flow-node:hover {
+    transform: none;
+  }
+  .binge-flow-icon {
+    width: 26px;
+    height: 26px;
+  }
+  .binge-flow-title {
+    margin-bottom: 0.16rem;
+    font-size: 0.84rem;
+  }
+  .binge-flow-desc {
+    font-size: 0.76rem;
+    line-height: 1.38;
+  }
+  .binge-flow-arrow {
+    width: 22px;
+    height: 22px;
   }
 }
 
 .binge-flow-note {
-  margin: 0.8rem 0 0;
+  margin: 0;
+  align-self: flex-start;
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.48rem 0.85rem;
-  border-radius: 12px;
-  border: 1px solid rgba(232, 145, 60, 0.32);
-  background: rgba(16, 14, 12, 0.82);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  font-size: 0.78rem;
+  padding: 0.52rem 0.95rem;
+  border-radius: 999px;
+  border: 1px solid rgba(217, 174, 128, 0.55);
+  background: #FAF0E0;
+  font-size: 0.8rem;
   font-weight: 500;
   line-height: 1.4;
-  color: rgba(255, 255, 255, 0.88);
+  color: #14110E;
 }
 
 .binge-flow-note svg {
-  color: #F4B97A;
+  color: #8C6239;
   flex-shrink: 0;
 }
 
 @media (max-width: 640px) {
+  .binge-flow-box {
+    padding: 0.95rem 0.9rem;
+    gap: 0.75rem;
+    border-radius: 15px;
+  }
   .binge-flow-note {
+    align-self: stretch;
     display: flex;
-    padding: 0.48rem 0.72rem;
-    font-size: 0.72rem;
+    padding: 0.5rem 0.78rem;
+    font-size: 0.74rem;
     border-radius: 11px;
   }
 }
