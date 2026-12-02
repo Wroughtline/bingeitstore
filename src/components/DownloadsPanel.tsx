@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { AuthSession } from '../lib/firebase';
 import type { DownloadArtifact, LicenseRecord } from '../lib/storeApi';
-import { CheckIcon, CopyIcon, DownloadIcon, LockIcon, PlatformIcon } from './Icons';
+import { CheckIcon, DownloadIcon, LockIcon, PlatformIcon } from './Icons';
 
 interface DownloadsPanelProps {
   session: AuthSession | null;
@@ -32,7 +32,6 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
   onRefresh,
   onRedeemCode,
 }) => {
-  const [copied, setCopied] = useState(false);
   const [redeemOpen, setRedeemOpen] = useState(false);
   const [redeemInput, setRedeemInput] = useState('');
   const [redeemBusy, setRedeemBusy] = useState(false);
@@ -56,31 +55,6 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
       setRedeemError(err instanceof Error ? err.message : 'Could not redeem pass key.');
     } finally {
       setRedeemBusy(false);
-    }
-  }
-
-  async function copyKey() {
-    if (!license?.licenseKey) return;
-    try {
-      await navigator.clipboard.writeText(license.licenseKey);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    } catch {
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = license.licenseKey;
-        ta.setAttribute('readonly', '');
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1800);
-      } catch {
-        // Clipboard access blocked in current context
-      }
     }
   }
 
@@ -215,23 +189,6 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
             Signed in as <strong style={{ color: '#FFFFFF', fontWeight: 700 }}>{session.email}</strong>
             {license.expiresAt ? ` · valid through ${new Date(license.expiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}.
           </p>
-        </div>
-
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-          <div className="key-box">
-            <span>{license.licenseKey}</span>
-            <button
-              type="button"
-              className="icon-btn key-copy-btn"
-              aria-label={copied ? 'License key copied' : 'Copy license key'}
-              onClick={copyKey}
-            >
-              {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
-            </button>
-          </div>
-          <button type="button" className="btn btn-bronze btn-sm" onClick={onOpenDashboard}>
-            DASHBOARD &amp; REFERRALS
-          </button>
         </div>
       </div>
 

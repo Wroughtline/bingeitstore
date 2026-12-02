@@ -598,7 +598,7 @@ export function App() {
                 navigateTo('/#peek');
               }}
             >
-              A PEAK IN TO YOUR <BingeWord>BINGE</BingeWord> JOURNEY
+              A PEEK IN TO YOUR <BingeWord>BINGE</BingeWord> JOURNEY
             </a>
             <a
               href="/#showcase"

@@ -59,8 +59,8 @@ export const ReferralHub: React.FC<ReferralHubProps> = ({
     <div className="dash-card">
       <div className="dash-card-head">
         <div>
-          <span className="dash-kicker">REFERRAL PROGRAM</span>
-          <h2 className="dash-card-title">INVITE FRIENDS · EARN ON UPGRADES</h2>
+          <span className="dash-kicker">REFERRALS</span>
+          <h2 className="dash-card-title">INVITE FRIENDS</h2>
         </div>
         <span className="pill pill-bronze tabular-nums">
           <UsersIcon size={13} />
@@ -68,20 +68,18 @@ export const ReferralHub: React.FC<ReferralHubProps> = ({
         </span>
       </div>
 
-      <p className="dash-muted-copy" style={{ marginBottom: 14 }}>
+      <p className="dash-muted-copy" style={{ marginBottom: 10 }}>
         {referrals.requiresPaidUpgrade !== false ? (
           <>
-            Share your link below. When a friend activates a <strong style={{ color: '#fff' }}>Paid Pass or Pass Key</strong>, you earn{' '}
-            <strong style={{ color: '#fff' }}>+{referrals.referrerBonusDays} bonus days</strong> (up to {referrals.maxReferrals} rewarded invites). Free 15-day launch claims stay strictly capped at 15 days.
+            Earn <strong style={{ color: '#14110E' }}>+{referrals.referrerBonusDays} bonus days</strong> whenever a friend activates a <strong style={{ color: '#14110E' }}>Paid Pass or Pass Key</strong> (up to {referrals.maxReferrals} invites).
           </>
         ) : (
           <>
-            Share your link below. Each verified friend earns you{' '}
-            <strong style={{ color: '#fff' }}>+{referrals.referrerBonusDays} bonus days</strong>
+            Earn <strong style={{ color: '#14110E' }}>+{referrals.referrerBonusDays} bonus days</strong> for every verified friend
             {referrals.refereeBonusDays > 0 ? (
-              <> and gives them <strong style={{ color: '#fff' }}>+{referrals.refereeBonusDays} extra days</strong></>
+              <> (+<strong style={{ color: '#14110E' }}>{referrals.refereeBonusDays} extra days</strong> for them)</>
             ) : null}{' '}
-            (up to {referrals.maxReferrals} rewarded invites).
+            — up to {referrals.maxReferrals} invites.
           </>
         )}
       </p>
@@ -131,12 +129,8 @@ export const ReferralHub: React.FC<ReferralHubProps> = ({
           <strong>{referrals.count} / {referrals.maxReferrals}</strong>
         </div>
         <div className="ref-mini-stat">
-          <span>DAYS EARNED</span>
+          <span>BONUS EARNED</span>
           <strong>+{referrals.bonusDaysEarned}D</strong>
-        </div>
-        <div className="ref-mini-stat">
-          <span>REFERRED BY</span>
-          <strong>{user.referredByCode || 'NONE'}</strong>
         </div>
       </div>
 
@@ -144,7 +138,7 @@ export const ReferralHub: React.FC<ReferralHubProps> = ({
         <form className="redeem-form" onSubmit={handleApply}>
           <label htmlFor="dash-friend-ref" className="ref-form-label">
             <GiftIcon size={13} />
-            HAVE A FRIEND&apos;S REFERRAL CODE?
+            HAVE A REFERRAL CODE?
           </label>
           <div className="redeem-row">
             <input
@@ -174,13 +168,9 @@ export const ReferralHub: React.FC<ReferralHubProps> = ({
         </form>
       )}
 
-      <div className="ref-history-wrap">
-        <h3 className="ref-subhead">INVITED FRIENDS ({referrals.entries.length})</h3>
-        {referrals.entries.length === 0 ? (
-          <p className="dash-muted-copy" style={{ fontSize: 13 }}>
-            No invites redeemed yet. Copy your invite link above to share with friends.
-          </p>
-        ) : (
+      {referrals.entries.length > 0 && (
+        <div className="ref-history-wrap">
+          <h3 className="ref-subhead">INVITED FRIENDS ({referrals.entries.length})</h3>
           <div className="pass-list">
             {referrals.entries.map((entry) => (
               <div className="pass-row" key={entry.id}>
@@ -188,7 +178,7 @@ export const ReferralHub: React.FC<ReferralHubProps> = ({
                   <div className="mono" style={{ fontSize: 13, fontWeight: 700 }}>
                     {entry.maskedEmail}
                   </div>
-                  <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
+                  <div className="dash-muted-copy" style={{ fontSize: 12, marginTop: 2 }}>
                     {new Date(entry.createdAt).toLocaleDateString('en-IN', {
                       day: 'numeric',
                       month: 'short',
@@ -214,8 +204,8 @@ export const ReferralHub: React.FC<ReferralHubProps> = ({
               </div>
             ))}
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 };

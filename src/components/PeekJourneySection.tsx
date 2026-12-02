@@ -119,7 +119,7 @@ export const PeekJourneySection: React.FC = () => {
       <div className="container">
         <div className="section-header-block peek-header">
           <h2 className="section-display peek-title">
-            A PEAK IN TO YOUR <BingeWord>BINGE</BingeWord> JOURNEY
+            A PEEK IN TO YOUR <BingeWord>BINGE</BingeWord> JOURNEY
           </h2>
         </div>
 

@@ -1065,8 +1065,9 @@ main > :not(.portal-track) {
 
 .downloads-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.75rem;
+  align-items: stretch;
 }
 
 .download-item {
@@ -1083,6 +1084,19 @@ main > :not(.portal-track) {
   transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
+.downloads-grid .download-item {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 0.85rem;
+  padding: 1rem;
+  background: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 14px;
+  color: #14110E;
+}
+
 .download-item > *,
 .release-row > *,
 .pass-row > * {
@@ -1092,6 +1106,42 @@ main > :not(.portal-track) {
 .download-item:hover {
   border-color: var(--border-strong);
   background: rgba(255, 255, 255, 0.07);
+}
+
+.downloads-grid .download-item:hover {
+  background: #FAF0E0;
+  border-color: #D9AE80;
+}
+
+.downloads-grid .release-row-left {
+  align-items: flex-start;
+  gap: 0.65rem;
+}
+
+.downloads-grid .release-row-left svg {
+  color: #8C6239;
+  margin-top: 0.15rem;
+}
+
+.downloads-grid .release-platform {
+  color: #14110E;
+}
+
+.downloads-grid .release-arch {
+  color: #5C5349;
+  font-weight: 400;
+}
+
+.downloads-grid .download-item .btn {
+  width: 100%;
+  background: #14110E;
+  color: #FFFFFF;
+  border-color: #14110E;
+}
+
+.downloads-grid .download-item .btn:hover:not(:disabled) {
+  background: #2A231D;
+  border-color: #2A231D;
 }
 
 .release-row {
@@ -2233,6 +2283,11 @@ textarea:focus-visible {
   .redeem-row {
     flex-direction: column;
   }
+
+  .redeem-row .input {
+    flex: 0 0 auto;
+    width: 100%;
+  }
 }
 
 /* ============================================================
@@ -2686,6 +2741,10 @@ textarea:focus-visible {
   .ref-link-row {
     flex-direction: column;
   }
+  .ref-link-row .input {
+    flex: 0 0 auto;
+    width: 100%;
+  }
   .ref-mini-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -2819,7 +2878,7 @@ textarea:focus-visible {
 }
 
 /* ============================================================
-   A PEAK IN TO YOUR BINGE JOURNEY (Interactive 2x4 Preview Grid)
+   A PEEK IN TO YOUR BINGE JOURNEY (Interactive 2x4 Preview Grid)
    ============================================================ */
 .peek-section {
   scroll-margin-top: 5rem;
@@ -3248,13 +3307,43 @@ textarea:focus-visible {
     text-align: center;
   }
   .portal-box {
-    padding: 1.05rem 1.1rem;
+    padding: 0.95rem 0.9rem;
     border-radius: 15px;
+  }
+  .downloads-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.45rem;
   }
   .download-item,
   .release-row {
     padding: 0.8rem 0.9rem;
     font-size: 0.85rem;
+  }
+  .downloads-grid .download-item {
+    padding: 0.65rem 0.55rem;
+    border-radius: 12px;
+    gap: 0.55rem;
+  }
+  .downloads-grid .release-row-left {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.35rem;
+  }
+  .downloads-grid .release-platform {
+    font-size: 0.7rem;
+    letter-spacing: 0.06em;
+  }
+  .downloads-grid .release-arch {
+    font-size: 0.63rem;
+    line-height: 1.3;
+    overflow-wrap: break-word;
+  }
+  .downloads-grid .download-item .btn {
+    min-height: 40px;
+    padding: 0.4rem 0.45rem;
+    font-size: 0.6rem;
+    letter-spacing: 0.06em;
+    gap: 0.3rem;
   }
   .key-box {
     padding: 0.42rem 0.72rem;
@@ -3572,6 +3661,322 @@ textarea:focus-visible {
   }
   .binge-flow-node:hover {
     transform: none;
+  }
+}
+
+/* ============================================================
+   CLEAN DASHBOARD THEME (/dashboard — Solid Black + White Cards)
+   ============================================================ */
+.dash-shell {
+  min-height: auto;
+  padding: max(calc(74px + 0.9rem), calc(4.75rem + env(safe-area-inset-top))) 0 2.25rem;
+  background: #000000;
+  border-bottom-color: rgba(255, 255, 255, 0.12);
+}
+
+.dash-shell .legal-topbar {
+  margin-bottom: 12px;
+  gap: 8px;
+}
+
+.dash-shell .dash-stack {
+  gap: 12px;
+}
+
+.dash-shell .dash-two-col {
+  gap: 12px;
+}
+
+.dash-shell .dash-col {
+  gap: 12px;
+}
+
+.dash-shell .legal-topbar .btn-glass,
+.dash-shell .legal-topbar .btn-nav-plain {
+  background: rgba(255, 255, 255, 0.08);
+  color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.dash-shell .legal-topbar .btn-glass:hover:not(:disabled),
+.dash-shell .legal-topbar .btn-nav-plain:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.42);
+}
+
+.dash-shell .legal-document,
+.dash-shell .dash-header-bar,
+.dash-shell .dash-card,
+.dash-shell .dash-hero-card,
+.dash-shell .dash-verify-banner {
+  border-radius: 16px;
+  background: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #14110E;
+  box-shadow: none;
+}
+
+.dash-shell .dash-header-bar {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  min-width: 0;
+  padding: 16px 18px;
+  gap: 10px;
+}
+
+.dash-shell .dash-top-box {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: stretch;
+  padding: 10px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: #000000;
+}
+
+.dash-shell .dash-hero-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.dash-shell .dash-main-title {
+  font-size: clamp(0.92rem, 2.2vw, 1.38rem);
+  line-height: 1.22;
+}
+
+.dash-shell .dash-kicker {
+  margin-bottom: 3px;
+}
+
+.dash-shell .dash-card {
+  padding: 16px 18px;
+}
+
+.dash-shell .dash-card-head {
+  margin-bottom: 10px;
+  gap: 8px;
+}
+
+.dash-shell .dash-countdown-row {
+  margin-bottom: 8px;
+  gap: 8px;
+}
+
+.dash-shell .dash-progress-track {
+  height: 7px;
+  margin-bottom: 0;
+  background: rgba(20, 17, 14, 0.1);
+}
+
+.dash-shell .dash-card-actions {
+  margin-top: 12px;
+  padding-top: 12px;
+  gap: 8px;
+}
+
+.dash-shell .ref-share-box {
+  padding: 10px 12px;
+  gap: 8px;
+}
+
+.dash-shell .ref-mini-stats {
+  margin-top: 10px;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.dash-shell .ref-mini-stat {
+  padding: 9px 11px;
+  gap: 2px;
+}
+
+.dash-shell .redeem-form {
+  margin-top: 12px;
+  padding-top: 12px;
+}
+
+.dash-shell .dash-verify-banner {
+  padding: 12px 16px;
+  gap: 10px;
+  border-color: #D9AE80;
+}
+
+.dash-shell .dash-card-actions,
+.dash-shell .redeem-form,
+.dash-shell .ref-history-wrap,
+.dash-shell .legal-doc-header {
+  border-color: rgba(20, 17, 14, 0.1);
+}
+
+.dash-shell .legal-kicker,
+.dash-shell .dash-kicker,
+.dash-shell .dash-countdown-sub,
+.dash-shell .ref-label,
+.dash-shell .ref-form-label,
+.dash-shell .ref-subhead,
+.dash-shell .ref-mini-stat span {
+  color: #8C6239;
+}
+
+.dash-shell .legal-title,
+.dash-shell .dash-main-title,
+.dash-shell .dash-card-title,
+.dash-shell .dash-countdown-num,
+.dash-shell .ref-code-val,
+.dash-shell .dash-expiry-date strong,
+.dash-shell .ref-mini-stat strong,
+.dash-shell .dash-verify-banner strong {
+  color: #14110E;
+}
+
+.dash-shell .legal-lead,
+.dash-shell .dash-muted-copy,
+.dash-shell .dash-expiry-date {
+  color: #5C5349;
+}
+
+.dash-shell .dash-header-bar .binge-inline-img,
+.dash-shell .dash-card .binge-inline-img {
+  filter: brightness(0);
+}
+
+.dash-shell .dash-progress-fill {
+  background: linear-gradient(90deg, #8C6239 0%, #D9AE80 100%);
+}
+
+.dash-shell .key-box,
+.dash-shell .ref-share-box,
+.dash-shell .ref-mini-stat,
+.dash-shell .pass-row {
+  border-radius: 12px;
+  background: #F7F3EC;
+  border-color: rgba(20, 17, 14, 0.1);
+  color: #14110E;
+}
+
+.dash-shell .input {
+  border-radius: 10px;
+  background: #FFFFFF;
+  color: #14110E;
+  border-color: rgba(20, 17, 14, 0.18);
+}
+
+.dash-shell .input::placeholder {
+  color: rgba(92, 83, 73, 0.65);
+}
+
+.dash-shell .input:focus {
+  border-color: #8C6239;
+}
+
+.dash-shell .dash-header-bar .pill,
+.dash-shell .dash-card .pill {
+  background: #F7F3EC;
+  color: #14110E;
+  border-color: rgba(20, 17, 14, 0.12);
+}
+
+.dash-shell .dash-header-bar .pill-ok,
+.dash-shell .dash-card .pill-ok {
+  background: #ECFDF5;
+  color: #166534;
+  border-color: rgba(22, 101, 52, 0.25);
+}
+
+.dash-shell .dash-header-bar .pill-warn,
+.dash-shell .dash-card .pill-warn {
+  background: #FEF3C7;
+  color: #92400E;
+  border-color: rgba(180, 83, 9, 0.28);
+}
+
+.dash-shell .dash-header-bar .pill-danger,
+.dash-shell .dash-card .pill-danger {
+  background: #FEF2F2;
+  color: #991B1B;
+  border-color: rgba(185, 28, 28, 0.25);
+}
+
+.dash-shell .dash-header-bar .pill-bronze,
+.dash-shell .dash-card .pill-bronze {
+  background: #FAF0E0;
+  color: #14110E;
+  border-color: rgba(217, 174, 128, 0.65);
+}
+
+.dash-shell .alert {
+  border-radius: 12px;
+}
+
+.dash-shell .alert-ok {
+  background: #ECFDF5;
+  border-color: rgba(22, 101, 52, 0.25);
+  color: #166534;
+}
+
+.dash-shell .alert-error {
+  background: #FEF2F2;
+  border-color: rgba(185, 28, 28, 0.25);
+  color: #991B1B;
+}
+
+.dash-shell .dash-card .btn-glass,
+.dash-shell .dash-card .icon-btn,
+.dash-shell .dash-verify-banner .btn-glass {
+  background: #FFFFFF;
+  color: #14110E;
+  border-color: rgba(20, 17, 14, 0.18);
+}
+
+.dash-shell .dash-card .btn-glass:hover:not(:disabled),
+.dash-shell .dash-card .icon-btn:hover,
+.dash-shell .dash-verify-banner .btn-glass:hover:not(:disabled) {
+  background: #F7F3EC;
+  border-color: rgba(20, 17, 14, 0.3);
+}
+
+.dash-shell .dash-card .btn-gradient,
+.dash-shell .legal-document .btn-gradient {
+  background: #14110E;
+  color: #FFFFFF;
+  border-color: #14110E;
+}
+
+.dash-shell .dash-card .btn-gradient:hover:not(:disabled),
+.dash-shell .legal-document .btn-gradient:hover:not(:disabled) {
+  background: #2A231D;
+  border-color: #2A231D;
+}
+
+.dash-shell .btn-light-invert {
+  background: #14110E;
+  color: #FFFFFF;
+  border-color: #14110E;
+}
+
+@media (max-width: 640px) {
+  .dash-shell {
+    padding: max(calc(68px + 0.7rem), calc(4.25rem + env(safe-area-inset-top))) 0 1.5rem;
+  }
+  .dash-shell .dash-top-box {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    padding: 8px;
+    border-radius: 17px;
+  }
+  .dash-shell .legal-document,
+  .dash-shell .dash-header-bar,
+  .dash-shell .dash-card,
+  .dash-shell .dash-verify-banner {
+    border-radius: 14px;
+  }
+  .dash-shell .dash-header-bar,
+  .dash-shell .dash-card {
+    padding: 14px 14px;
   }
 }
 

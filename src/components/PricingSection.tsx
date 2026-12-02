@@ -1,7 +1,7 @@
 import React from 'react';
 import type { HealthStatus, LicenseRecord, Plan } from '../lib/storeApi';
 import { BingeWord } from './BingeWord';
-import { CheckIcon, GiftIcon, ShieldIcon, UsersIcon } from './Icons';
+import { CheckIcon, ShieldIcon, UsersIcon } from './Icons';
 
 interface PricingSectionProps {
   plan: Plan;
@@ -65,19 +65,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
 
       <div className="container">
         <div className="section-header-block">
-          <div>
-            {showLaunchOffer && (
-              <span className="pill pill-bronze" style={{ marginBottom: 12 }}>
-                <GiftIcon size={12} />
-                {offerActive
-                  ? `DEC 1 – DEC 15, 2026 · ${promoDays}-DAY FREE LAUNCH PASS LIVE`
-                  : offer?.upcoming
-                    ? `LAUNCHES DEC 1, 2026 · ${promoDays}-DAY FREE PASS`
-                    : 'DEC 1–15 LAUNCH WINDOW CLOSED'}
-              </span>
-            )}
-            <h2 className="section-display">{showLaunchOffer ? 'LAUNCH OFFER' : 'PRICING'}</h2>
-          </div>
+          <h2 className="section-display">{showLaunchOffer ? 'LAUNCH OFFER' : 'PRICING'}</h2>
           <p className="section-lead">
             {showLaunchOffer ? (
               <>

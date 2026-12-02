@@ -14,8 +14,7 @@ import {
   type DashboardData,
 } from '../../lib/storeApi';
 import { BingeWord } from '../BingeWord';
-import { CheckIcon, DownloadIcon, PlatformIcon, RefreshIcon, ShieldIcon } from '../Icons';
-import { ActivityTimeline } from './ActivityTimeline';
+import { CheckIcon, RefreshIcon, ShieldIcon } from '../Icons';
 import { ReferralHub } from './ReferralHub';
 import { SubscriptionCard } from './SubscriptionCard';
 
@@ -132,7 +131,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   }
 
   return (
-    <section className="legal-shell" aria-label="Account dashboard">
+    <section className="legal-shell dash-shell" aria-label="Account dashboard">
       <div className="container dash-container">
         <div className="legal-topbar">
           <button type="button" className="btn btn-glass btn-sm" onClick={onBackHome}>
@@ -165,10 +164,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         {!session ? (
           <div className="legal-document">
             <header className="legal-doc-header">
-              <span className="legal-kicker">SUBSCRIPTION · REFERRALS · DOWNLOADS</span>
+              <span className="legal-kicker">SUBSCRIPTION &amp; REFERRALS</span>
               <h1 className="legal-title">USER DASHBOARD</h1>
               <p className="legal-lead" style={{ marginBottom: 0 }}>
-                Sign in with Google or email to track your 15-day launch pass, invite friends for extra days, and download desktop/mobile installers.
+                Sign in with Google or email to check your active pass, manage license keys, and share invites.
               </p>
             </header>
             <button type="button" className="btn btn-gradient btn-lg" onClick={onRequestAuth}>
@@ -177,34 +176,58 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           </div>
         ) : loading && !data ? (
           <div className="legal-document">
-            <p style={{ margin: 0, color: 'var(--muted)' }}>Loading dashboard for {session.email}…</p>
+            <p className="dash-muted-copy" style={{ margin: 0 }}>Loading dashboard for {session.email}…</p>
           </div>
         ) : data ? (
           <div className="dash-stack">
-            <div className="dash-header-bar">
-              <div>
-                <span className="dash-kicker">
-                  <BingeWord>BINGEIT</BingeWord> MEMBER PORTAL
-                </span>
-                <h1 className="dash-main-title">{data.user.email}</h1>
+            {error && (
+              <div className="alert alert-error" role="alert" style={{ marginBottom: 0 }}>
+                {error}
               </div>
-              <div className="dash-badges">
-                <span className={`pill ${data.user.emailVerified ? 'pill-ok' : 'pill-warn'}`}>
-                  <ShieldIcon size={12} />
-                  {data.user.emailVerified ? 'EMAIL VERIFIED' : 'EMAIL UNVERIFIED'}
-                </span>
-                <span className="pill tabular-nums">
-                  {data.referrals.count} REFERRALS
-                </span>
+            )}
+
+            {bannerMsg && (
+              <div className="alert alert-ok" role="status" style={{ marginBottom: 0 }}>
+                {bannerMsg}
               </div>
+            )}
+
+            <div className="dash-top-box">
+              <div className="dash-header-bar">
+                <div style={{ minWidth: 0 }}>
+                  <span className="dash-kicker">
+                    <BingeWord>BINGEIT</BingeWord> ACCOUNT
+                  </span>
+                  <h1 className="dash-main-title">{data.user.email}</h1>
+                </div>
+                <div className="dash-badges">
+                  <span className={`pill ${data.user.emailVerified ? 'pill-ok' : 'pill-warn'}`}>
+                    <ShieldIcon size={12} />
+                    {data.user.emailVerified ? 'EMAIL VERIFIED' : 'EMAIL UNVERIFIED'}
+                  </span>
+                </div>
+              </div>
+
+              <SubscriptionCard
+                data={data}
+                claimBusy={claimBusy}
+                onClaimOffer={handleClaimOffer}
+                onOpenVerifyPrompt={handleSendVerification}
+                onRedeemCode={async (code) => {
+                  await redeemPassCode(session, code);
+                  await loadDashboard();
+                  onLicenseChanged();
+                  setBannerMsg('Pass key redeemed cleanly.');
+                }}
+              />
             </div>
 
             {!data.user.emailVerified && (
               <div className="dash-verify-banner" role="region" aria-label="Email verification required">
                 <div>
-                  <strong>Verify your email to prevent abuse &amp; unlock the free 15-day launch pass.</strong>
-                  <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>
-                    Google Sign-In accounts verify automatically. Password accounts confirm once via email link.
+                  <strong>Verify your email to unlock your free 15-day launch pass.</strong>
+                  <div className="dash-muted-copy" style={{ fontSize: 13, marginTop: 4 }}>
+                    Google Sign-In verifies automatically. Password accounts verify once via email link.
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -229,109 +252,17 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </div>
             )}
 
-            {error && (
-              <div className="alert alert-error" role="alert" style={{ marginBottom: 0 }}>
-                {error}
-              </div>
-            )}
-
-            {bannerMsg && (
-              <div className="alert alert-ok" role="status" style={{ marginBottom: 0 }}>
-                {bannerMsg}
-              </div>
-            )}
-
-            <div className="dash-kpi-grid tabular-nums">
-              <div className="dash-kpi-box">
-                <span>DAYS LEFT</span>
-                <strong>{data.summary.active ? `${data.summary.daysRemaining}d ${data.summary.hoursRemaining}h` : '0d'}</strong>
-              </div>
-              <div className="dash-kpi-box">
-                <span>INVITES CONVERTED</span>
-                <strong>{data.referrals.count}</strong>
-              </div>
-              <div className="dash-kpi-box">
-                <span>BONUS DAYS EARNED</span>
-                <strong>+{data.referrals.bonusDaysEarned}D</strong>
-              </div>
-              <div className="dash-kpi-box">
-                <span>DEVICE LIMIT</span>
-                <strong>{data.license?.maxDevices || 3} DEVICES</strong>
-              </div>
-            </div>
-
-            <div className="dash-two-col">
-              <div className="dash-col">
-                <SubscriptionCard
-                  data={data}
-                  claimBusy={claimBusy}
-                  onClaimOffer={handleClaimOffer}
-                  onOpenVerifyPrompt={handleSendVerification}
-                  onRedeemCode={async (code) => {
-                    await redeemPassCode(session, code);
-                    await loadDashboard();
-                    onLicenseChanged();
-                    setBannerMsg('Pass key redeemed cleanly.');
-                  }}
-                />
-
-                <div className="dash-card">
-                  <div className="dash-card-head">
-                    <div>
-                      <span className="dash-kicker">INSTALLERS · {data.releaseTag?.toUpperCase() || 'LATEST'}</span>
-                      <h2 className="dash-card-title">DEVICE DOWNLOADS</h2>
-                    </div>
-                  </div>
-                  {data.summary.active && data.artifacts.length > 0 ? (
-                    <div className="pass-list">
-                      {data.artifacts.map((item) => (
-                        <div className="download-item" key={item.id}>
-                          <div className="release-row-left">
-                            <PlatformIcon platform={item.platform} />
-                            <div>
-                              <div className="release-platform">{item.platform}</div>
-                              <div className="release-arch">
-                                {item.arch} · {item.format}
-                              </div>
-                            </div>
-                          </div>
-                          <a
-                            className="btn btn-glass btn-sm"
-                            href={item.url}
-                            target={item.url.startsWith('/') ? undefined : '_blank'}
-                            rel={item.url.startsWith('/') ? undefined : 'noopener noreferrer'}
-                            download={item.filename}
-                          >
-                            <DownloadIcon size={14} />
-                            GET
-                          </a>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="dash-muted-copy" style={{ marginBottom: 0 }}>
-                      Claim your free 15-day launch pass or redeem a pass key above to unlock signed macOS, Windows, and Android installers.
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className="dash-col">
-                <ReferralHub
-                  data={data}
-                  initialFriendCode={pendingReferralCode}
-                  onApplyCode={async (code) => {
-                    const res = await applyReferralCode(session, code);
-                    onClearPendingReferral?.();
-                    await loadDashboard();
-                    onLicenseChanged();
-                    return { settled: res.settled, bonusDays: res.bonusDays };
-                  }}
-                />
-              </div>
-            </div>
-
-            <ActivityTimeline entries={data.timeline} />
+            <ReferralHub
+              data={data}
+              initialFriendCode={pendingReferralCode}
+              onApplyCode={async (code) => {
+                const res = await applyReferralCode(session, code);
+                onClearPendingReferral?.();
+                await loadDashboard();
+                onLicenseChanged();
+                return { settled: res.settled, bonusDays: res.bonusDays };
+              }}
+            />
           </div>
         ) : (
           <div className="legal-document">
