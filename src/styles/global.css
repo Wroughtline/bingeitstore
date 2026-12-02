@@ -1008,7 +1008,6 @@ main > :not(.portal-track) {
   filter: drop-shadow(0 4px 18px rgba(0, 0, 0, 0.55));
 }
 
-#showcase .section-display .binge-inline-img,
 #showcase .binge-flow-node .binge-inline-img,
 .tier-card--growth .binge-inline-img,
 .btn-gradient .binge-inline-img,
@@ -3329,11 +3328,6 @@ textarea:focus-visible {
 /* ============================================================
    HOW TO BINGE ? (Boxed Single-Row Horizontal 4-Step Flowchart)
    ============================================================ */
-#showcase .section-display {
-  color: #000000;
-  text-shadow: none;
-}
-
 .binge-flow-box {
   min-width: 0;
   max-width: 100%;
