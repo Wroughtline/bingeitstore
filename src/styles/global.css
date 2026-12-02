@@ -4006,3 +4006,39 @@ textarea:focus-visible {
     min-width: 44px;
   }
 }
+
+/* ============================================================
+   GUIDED PATH BLINK HIGHLIGHT (Sign-in -> Claim -> Download)
+   ============================================================ */
+@keyframes pathTargetBlink {
+  0%,
+  100% {
+    background: #14110E;
+    color: #FFFFFF;
+    border-color: rgba(255, 255, 255, 0.35);
+    box-shadow: 0 0 0 0 rgba(217, 174, 128, 0);
+    transform: scale(1);
+  }
+  50% {
+    background: linear-gradient(135deg, #FAF0E0 0%, #D9AE80 100%);
+    color: #14110E;
+    border-color: #8C6239;
+    box-shadow: 0 0 0 5px rgba(217, 174, 128, 0.42), 0 0 22px rgba(217, 174, 128, 0.55);
+    transform: scale(1.02);
+  }
+}
+
+.btn.btn-path-blink,
+.downloads-grid .download-item .btn.btn-path-blink {
+  animation: pathTargetBlink 0.72s ease-in-out 7;
+  will-change: transform, box-shadow;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn.btn-path-blink,
+  .downloads-grid .download-item .btn.btn-path-blink {
+    animation: none;
+    box-shadow: 0 0 0 3px rgba(217, 174, 128, 0.72);
+    border-color: #D9AE80;
+  }
+}

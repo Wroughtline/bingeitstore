@@ -10,6 +10,7 @@ import {
   requestServerVerificationEmail,
   type HealthStatus,
   type LicenseRecord,
+  type LicenseSummary,
 } from '../lib/storeApi';
 import { CheckIcon, CloseIcon, GiftIcon, ShieldIcon } from './Icons';
 
@@ -19,8 +20,8 @@ interface OfferClaimModalProps {
   health: HealthStatus | null;
   initialReferralCode?: string;
   onClose: () => void;
-  onActivated: (license: LicenseRecord) => void;
-  onOpenDashboard: () => void;
+  onActivated: (license: LicenseRecord, summary?: LicenseSummary) => void;
+  onGoToDownloads: () => void;
 }
 
 export const OfferClaimModal: React.FC<OfferClaimModalProps> = ({
@@ -30,7 +31,7 @@ export const OfferClaimModal: React.FC<OfferClaimModalProps> = ({
   initialReferralCode = '',
   onClose,
   onActivated,
-  onOpenDashboard,
+  onGoToDownloads,
 }) => {
   const [referralCode, setReferralCode] = useState(initialReferralCode);
   const [busy, setBusy] = useState(false);
@@ -71,9 +72,9 @@ export const OfferClaimModal: React.FC<OfferClaimModalProps> = ({
     setBusy(true);
     try {
       const res = await claimLaunchOffer(session, referralCode);
-      onActivated(res.license);
+      onActivated(res.license, res.summary);
       onClose();
-      onOpenDashboard();
+      onGoToDownloads();
     } catch (err) {
       if (err instanceof ApiClientError && err.code === 'EMAIL_NOT_VERIFIED') {
         setNeedsVerify(true);

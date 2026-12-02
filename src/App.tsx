@@ -86,7 +86,24 @@ export function App() {
   const [authInitialMode, setAuthInitialMode] = useState<'signin' | 'signup'>('signin');
   const [offerModalOpen, setOfferModalOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [pendingOfferAfterAuth, setPendingOfferAfterAuth] = useState(false);
+  const [pendingOfferSource, setPendingOfferSource] = useState<'guide' | 'pricing'>('guide');
+  const [syncedUid, setSyncedUid] = useState<string | null>(null);
+  const [postAuthPending, setPostAuthPending] = useState<'none' | 'guide' | 'pricing_offer'>(() => {
+    if (typeof window === 'undefined') return 'none';
+    try {
+      const pending = sessionStorage.getItem('bingeit_post_auth_guide') === '1';
+      if (pending) sessionStorage.removeItem('bingeit_post_auth_guide');
+      return pending ? 'guide' : 'none';
+    } catch {
+      return 'none';
+    }
+  });
+  const [pendingDownloadArrival, setPendingDownloadArrival] = useState(false);
+  const [claimHighlightTick, setClaimHighlightTick] = useState(0);
+  const [downloadHighlightTick, setDownloadHighlightTick] = useState(0);
+  const [completedSyncSeq, setCompletedSyncSeq] = useState(0);
+  const syncSeqRef = useRef(0);
+  const latestSyncUidRef = useRef<string | null>(null);
   const [checkoutPlan, setCheckoutPlan] = useState<Plan | null>(null);
   const [pendingCheckoutPlan, setPendingCheckoutPlan] = useState<Plan | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
@@ -349,36 +366,105 @@ export function App() {
     return subscribeAuth(setSession);
   }, []);
 
-  const syncPortalState = useCallback(async (activeSession: AuthSession | null) => {
+  const syncPortalState = useCallback(async (activeSession: AuthSession | null, opts?: { background?: boolean }) => {
+    const seq = ++syncSeqRef.current;
     if (!activeSession) {
+      latestSyncUidRef.current = null;
+      setSyncedUid(null);
+      setCompletedSyncSeq(seq);
       setLicense(null);
       setLicenseSummary(null);
       setArtifacts([]);
       setPortalError('');
+      setPendingDownloadArrival(false);
+      setClaimHighlightTick(0);
+      setDownloadHighlightTick(0);
       return;
     }
-    setLoadingPortal(true);
+    latestSyncUidRef.current = activeSession.uid;
+    if (!opts?.background) {
+      setSyncedUid(null);
+      setLoadingPortal(true);
+    }
     setPortalError('');
     try {
       const licRes = await fetchLicenseStatus(activeSession);
+      if (latestSyncUidRef.current !== activeSession.uid || syncSeqRef.current !== seq) return;
       setLicense(licRes.license);
       setLicenseSummary(licRes.summary || null);
       if (licRes.licensed) {
         const dlRes = await fetchDownloads(activeSession);
+        if (latestSyncUidRef.current !== activeSession.uid || syncSeqRef.current !== seq) return;
         setArtifacts(dlRes.artifacts);
       } else {
         setArtifacts([]);
       }
     } catch (err) {
-      setPortalError(err instanceof Error ? err.message : 'Could not load account status.');
+      if (latestSyncUidRef.current === activeSession.uid && syncSeqRef.current === seq) {
+        setPortalError(err instanceof Error ? err.message : 'Could not load account status.');
+      }
     } finally {
-      setLoadingPortal(false);
+      if (latestSyncUidRef.current === activeSession.uid && syncSeqRef.current === seq) {
+        setSyncedUid(activeSession.uid);
+        setCompletedSyncSeq(seq);
+        setLoadingPortal(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     syncPortalState(session);
   }, [session, syncPortalState]);
+
+  const plans = health?.plans?.length ? health.plans : DEFAULT_PLANS;
+  const activePlan = plans[0];
+  const offer = health?.offer;
+  const offerDays = offer?.durationDays ?? 15;
+  const offerActive = offer ? offer.active : true;
+  const hasActiveLicense = licenseSummary ? licenseSummary.active : license?.status === 'active';
+
+  useEffect(() => {
+    if (postAuthPending === 'none') return;
+    if (!session || loadingPortal || syncedUid !== session.uid || completedSyncSeq < syncSeqRef.current) return;
+    const mode = postAuthPending;
+    setPostAuthPending('none');
+    if (!hasActiveLicense) {
+      if (mode === 'pricing_offer' && offerActive) {
+        navigateTo('/#pricing');
+        setOfferModalOpen(true);
+      } else if (offerActive) {
+        navigateTo('/#pricing');
+        setClaimHighlightTick((t) => t + 1);
+      } else {
+        navigateTo('/#downloads');
+      }
+      return;
+    }
+    if (route !== '/dashboard') {
+      setPendingDownloadArrival(true);
+      navigateTo('/#downloads');
+    }
+  }, [postAuthPending, session, loadingPortal, syncedUid, completedSyncSeq, hasActiveLicense, offerActive, route, navigateTo]);
+
+  useEffect(() => {
+    if (!pendingDownloadArrival || route !== '/') return;
+    if (!session || loadingPortal || syncedUid !== session.uid || completedSyncSeq < syncSeqRef.current) return;
+    if (!hasActiveLicense) {
+      setPendingDownloadArrival(false);
+      return;
+    }
+    if (artifacts.length > 0) {
+      setPendingDownloadArrival(false);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          document.getElementById('downloads')?.scrollIntoView({ behavior: 'smooth' });
+        });
+      });
+      setDownloadHighlightTick((t) => t + 1);
+    } else if (portalError) {
+      setPendingDownloadArrival(false);
+    }
+  }, [pendingDownloadArrival, route, session, loadingPortal, syncedUid, completedSyncSeq, hasActiveLicense, artifacts.length, portalError]);
 
   useEffect(() => {
     if (!pendingRedeemCode || route === '/pass-gen' || route === '/admin' || route === '/auth-action' || route === '/native-auth') return;
@@ -422,16 +508,10 @@ export function App() {
     }
   }, [session, syncPortalState]);
 
-  const plans = health?.plans?.length ? health.plans : DEFAULT_PLANS;
-  const activePlan = plans[0];
-  const offer = health?.offer;
-  const offerDays = offer?.durationDays ?? 15;
-  const offerActive = offer ? offer.active : true;
-  const hasActiveLicense = licenseSummary ? licenseSummary.active : license?.status === 'active';
-
-  function openOfferFlow() {
+  function openOfferFlow(source: 'nav' | 'pricing' | 'downloads' = 'nav') {
+    setClaimHighlightTick(0);
     if (!session) {
-      setPendingOfferAfterAuth(true);
+      setPendingOfferSource(source === 'pricing' ? 'pricing' : 'guide');
       setAuthInitialMode('signup');
       setAuthModalOpen(true);
       return;
@@ -568,7 +648,7 @@ export function App() {
                 <button
                   type="button"
                   className="btn btn-bronze btn-nav-cta"
-                  onClick={openOfferFlow}
+                  onClick={() => openOfferFlow('nav')}
                 >
                   {offerActive ? `FREE ${offerDays}D PASS` : 'SIGN IN'}
                 </button>
@@ -711,11 +791,12 @@ export function App() {
               health={health}
               license={license}
               hasSession={Boolean(session)}
+              claimHighlightKey={claimHighlightTick}
               onSignIn={() => {
                 setAuthInitialMode('signin');
                 setAuthModalOpen(true);
               }}
-              onClaimOffer={openOfferFlow}
+              onClaimOffer={() => openOfferFlow('pricing')}
               onBuyPlan={openBuyFlow}
               onOpenDashboard={() => navigateTo('/dashboard')}
             />
@@ -734,11 +815,12 @@ export function App() {
                   error={portalError}
                   offerDays={offerDays}
                   offerActive={offerActive}
+                  downloadHighlightKey={downloadHighlightTick}
                   onRequestAuth={() => {
                     setAuthInitialMode('signin');
                     setAuthModalOpen(true);
                   }}
-                  onClaimOffer={openOfferFlow}
+                  onClaimOffer={() => openOfferFlow('downloads')}
                   onOpenDashboard={() => navigateTo('/dashboard')}
                   onRefresh={() => syncPortalState(session)}
                   onRedeemCode={async (code) => {
@@ -761,7 +843,12 @@ export function App() {
               setAuthModalOpen(true);
             }}
             onBackHome={() => navigateTo('/')}
-            onLicenseChanged={() => syncPortalState(session)}
+            onLicenseChanged={() => syncPortalState(session, { background: true })}
+            onClaimedGoToDownloads={() => {
+              setLicenseSummary(null);
+              setPendingDownloadArrival(true);
+              navigateTo('/#downloads');
+            }}
           />
         ) : route === '/pass-gen' || route === '/admin' ? (
           <PassGeneratorPage
@@ -903,19 +990,28 @@ export function App() {
         onClose={() => {
           setAuthModalOpen(false);
           setPendingCheckoutPlan(null);
-          setPendingOfferAfterAuth(false);
+          setPendingOfferSource('guide');
         }}
         onSuccess={() => {
-          if (pendingOfferAfterAuth) {
-            setPendingOfferAfterAuth(false);
-            setOfferModalOpen(true);
-            return;
+          try {
+            sessionStorage.removeItem('bingeit_post_auth_guide');
+          } catch {
+            // ignore
           }
           if (pendingCheckoutPlan) {
             const p = pendingCheckoutPlan;
             setPendingCheckoutPlan(null);
+            setPendingOfferSource('guide');
             setCheckoutPlan(p);
+            return;
           }
+          if (pendingOfferSource === 'pricing') {
+            setPendingOfferSource('guide');
+            setPostAuthPending('pricing_offer');
+            return;
+          }
+          setPendingOfferSource('guide');
+          setPostAuthPending('guide');
         }}
       />
 
@@ -925,12 +1021,14 @@ export function App() {
         health={health}
         initialReferralCode={pendingReferralCode}
         onClose={() => setOfferModalOpen(false)}
-        onActivated={(activated) => {
+        onActivated={(activated, activatedSummary) => {
           setLicense(activated);
+          setLicenseSummary(activatedSummary || null);
           clearPendingReferral();
-          syncPortalState(session);
+          setPendingDownloadArrival(true);
+          syncPortalState(session, { background: true });
         }}
-        onOpenDashboard={() => navigateTo('/dashboard')}
+        onGoToDownloads={() => navigateTo('/#downloads')}
       />
 
       <CheckoutModal

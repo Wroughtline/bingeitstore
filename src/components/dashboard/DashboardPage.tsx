@@ -25,6 +25,7 @@ interface DashboardPageProps {
   onRequestAuth: () => void;
   onBackHome: () => void;
   onLicenseChanged: () => void;
+  onClaimedGoToDownloads?: () => void;
 }
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({
@@ -34,6 +35,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   onRequestAuth,
   onBackHome,
   onLicenseChanged,
+  onClaimedGoToDownloads,
 }) => {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -79,6 +81,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       );
       await loadDashboard();
       onLicenseChanged();
+      onClaimedGoToDownloads?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not activate launch pass.');
     } finally {

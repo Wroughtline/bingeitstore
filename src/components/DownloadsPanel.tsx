@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import type { AuthSession } from '../lib/firebase';
 import type { DownloadArtifact, LicenseRecord } from '../lib/storeApi';
+import { usePathHighlight } from '../lib/usePathHighlight';
 import { CheckIcon, DownloadIcon, LockIcon, PlatformIcon } from './Icons';
 
 interface DownloadsPanelProps {
@@ -11,6 +12,7 @@ interface DownloadsPanelProps {
   error: string;
   offerDays?: number;
   offerActive?: boolean;
+  downloadHighlightKey?: number;
   onRequestAuth: () => void;
   onClaimOffer: () => void;
   onOpenDashboard: () => void;
@@ -26,6 +28,7 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
   error,
   offerDays = 15,
   offerActive = true,
+  downloadHighlightKey = 0,
   onRequestAuth,
   onClaimOffer,
   onOpenDashboard,
@@ -36,6 +39,12 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
   const [redeemInput, setRedeemInput] = useState('');
   const [redeemBusy, setRedeemBusy] = useState(false);
   const [redeemError, setRedeemError] = useState('');
+  const gridRef = useRef<HTMLDivElement>(null);
+  const { blinking: downloadsBlinking, stopBlinking: stopDownloadsBlink } = usePathHighlight(
+    gridRef,
+    downloadHighlightKey,
+    Boolean(session && license?.status === 'active' && artifacts.length > 0)
+  );
 
   async function handleRedeemSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -192,7 +201,7 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
         </div>
       </div>
 
-      <div className="downloads-grid">
+      <div className="downloads-grid" ref={gridRef}>
         {artifacts.map((item) => (
           <div className="download-item" key={item.id}>
             <div className="release-row-left">
@@ -205,11 +214,12 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
               </div>
             </div>
             <a
-              className="btn btn-glass"
+              className={`btn btn-glass${downloadsBlinking ? ' btn-path-blink' : ''}`}
               href={item.url}
               target={item.url.startsWith('/') ? undefined : '_blank'}
               rel={item.url.startsWith('/') ? undefined : 'noopener noreferrer'}
               download={item.filename}
+              onClick={stopDownloadsBlink}
             >
               <DownloadIcon size={15} />
               DOWNLOAD

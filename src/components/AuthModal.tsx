@@ -82,10 +82,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setError('');
     setBusy(true);
     try {
+      try {
+        sessionStorage.setItem('bingeit_post_auth_guide', '1');
+      } catch {
+        // ignore storage restrictions
+      }
       await signInWithGoogle();
       onSuccess();
       onClose();
     } catch (err) {
+      try {
+        sessionStorage.removeItem('bingeit_post_auth_guide');
+      } catch {
+        // ignore
+      }
       setError(err instanceof Error ? err.message : 'Google Sign-In failed.');
     } finally {
       setBusy(false);

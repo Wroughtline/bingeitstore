@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import type { HealthStatus, LicenseRecord, Plan } from '../lib/storeApi';
+import { usePathHighlight } from '../lib/usePathHighlight';
 import { BingeWord } from './BingeWord';
 import { CheckIcon, ShieldIcon, UsersIcon } from './Icons';
 
@@ -8,6 +9,7 @@ interface PricingSectionProps {
   health: HealthStatus | null;
   license: LicenseRecord | null;
   hasSession: boolean;
+  claimHighlightKey?: number;
   onSignIn: () => void;
   onClaimOffer: () => void;
   onBuyPlan: (plan: Plan) => void;
@@ -19,6 +21,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
   health,
   license,
   hasSession,
+  claimHighlightKey = 0,
   onSignIn,
   onClaimOffer,
   onBuyPlan,
@@ -35,6 +38,12 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
   const referrerDays = referrals?.referrerBonusDays ?? 7;
   const refereeDays = referrals?.refereeBonusDays ?? 0;
   const isActive = license?.status === 'active';
+  const claimBtnRef = useRef<HTMLButtonElement>(null);
+  const { blinking: claimBlinking, stopBlinking: stopClaimBlink } = usePathHighlight(
+    claimBtnRef,
+    claimHighlightKey,
+    Boolean(showLaunchOffer && !isActive && offerActive)
+  );
 
   const offerFeatures = [
     `${promoDays} days free access · macOS, Windows & Android`,
@@ -115,11 +124,15 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
               </button>
             ) : showLaunchOffer ? (
               <button
+                ref={claimBtnRef}
                 type="button"
-                className="btn btn-light-invert btn-lg"
+                className={`btn btn-light-invert btn-lg${claimBlinking ? ' btn-path-blink' : ''}`}
                 style={{ width: '100%' }}
                 disabled={Boolean(offer && !offer.active)}
-                onClick={onClaimOffer}
+                onClick={() => {
+                  stopClaimBlink();
+                  onClaimOffer();
+                }}
               >
                 {offerActive
                   ? `CLAIM FREE ${promoDays}-DAY PASS`
