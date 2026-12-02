@@ -954,6 +954,7 @@ main > :not(.portal-track) {
 .portal-box {
   background: #000000;
   border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 18px;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   padding: 1.5rem;
@@ -1043,6 +1044,7 @@ main > :not(.portal-track) {
   min-width: 0;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid var(--border);
+  border-radius: 10px;
   font-family: var(--font-mono);
   font-size: 0.8125rem;
   color: var(--ink);
@@ -1078,6 +1080,7 @@ main > :not(.portal-track) {
   padding: 0.85rem 1rem;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid var(--border);
+  border-radius: 12px;
   transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
@@ -1102,6 +1105,7 @@ main > :not(.portal-track) {
   padding: 0.9rem 1rem;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid var(--border);
+  border-radius: 12px;
 }
 
 .release-row-left {
@@ -3246,6 +3250,7 @@ textarea:focus-visible {
   }
   .portal-box {
     padding: 1.05rem 1.1rem;
+    border-radius: 15px;
   }
   .download-item,
   .release-row {
