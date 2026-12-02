@@ -6,7 +6,7 @@ import { CaptureShowcase } from './components/CaptureShowcase';
 import { CheckoutModal } from './components/CheckoutModal';
 import { DownloadsPanel } from './components/DownloadsPanel';
 import { FussSection } from './components/FussSection';
-import { BrandMark, CloseIcon, DashboardIcon, MenuIcon, PlatformIcon } from './components/Icons';
+import { BrandMark, CloseIcon, DashboardIcon, MenuIcon } from './components/Icons';
 import {
   LEGAL_ROUTES,
   LegalPageView,
@@ -51,12 +51,6 @@ const DEFAULT_PLANS: Plan[] = [
       'Track subscription & invite bonuses in Dashboard',
     ],
   },
-];
-
-const PLATFORM_TARGETS = [
-  { name: 'macOS', label: 'MACOS' },
-  { name: 'Windows', label: 'WINDOWS' },
-  { name: 'Android', label: 'ANDROID' },
 ];
 
 const REF_STORAGE_KEY = 'bingeit_pending_ref_v1';
@@ -729,14 +723,6 @@ export function App() {
               <div className="container">
                 <div className="portal-header-row">
                   <h2 className="portal-heading">DOWNLOAD</h2>
-                  <div className="platform-pills" aria-label="Platforms">
-                    {PLATFORM_TARGETS.map((item) => (
-                      <span className="pill" key={item.name}>
-                        <PlatformIcon platform={item.name} />
-                        <span>{item.label}</span>
-                      </span>
-                    ))}
-                  </div>
                 </div>
 
                 <DownloadsPanel
