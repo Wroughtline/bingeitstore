@@ -1510,13 +1510,14 @@ test('multi-approver admin 2FA supports both mohanrajauria and shubham007ff with
   const ua = { 'User-Agent': 'DualAdminBrowser/1.0', 'Content-Type': 'application/json' };
 
   try {
+    // Pre-auth /api/admin/session must NOT disclose approver masks, options, or projectId
     const sess0 = await (await fetch(`${srv.baseUrl}/api/admin/session`)).json();
-    assert.equal(sess0.sessionTtlSec, 604800);
-    assert.equal(sess0.approverOptions.length, 2);
-    assert.deepEqual(
-      sess0.approverOptions.map((o) => o.masked),
-      ['mo***@gmail.com', 'sh***@gmail.com']
-    );
+    assert.equal(sess0.authorized, false);
+    assert.equal(sess0.adminConfigured, true);
+    assert.equal('approverMasked' in sess0, false);
+    assert.equal('approverOptions' in sess0, false);
+    assert.equal('projectId' in sess0, false);
+    assert.equal('sessionTtlSec' in sess0, false);
 
     // 1. Default ('all') sends verification links to BOTH admin emails
     const startAll = await (await fetch(`${srv.baseUrl}/api/admin/challenge/start`, {
@@ -1524,6 +1525,7 @@ test('multi-approver admin 2FA supports both mohanrajauria and shubham007ff with
       headers: ua,
       body: JSON.stringify({ secret: 'dual-owner-secret-77', approver: 'all' }),
     })).json();
+    assert.equal(startAll.sessionTtlSec, 604800);
     assert.equal(sentEmails.length, 2);
     assert.deepEqual(
       sentEmails.map((m) => m.email),
@@ -1575,23 +1577,107 @@ test('multi-approver admin 2FA supports both mohanrajauria and shubham007ff with
     assert.equal(claimJson.sessionTtlSec, 604800);
     const adminCookie = setCookie.split(';')[0];
 
-    // Admin session remains valid 6 days later, and expires after 7 days + 1s
+    // Admin session remains valid 6 days later and exposes approver details only when authorized
     curNow += 6 * 86400 * 1000;
     const sess6d = await (await fetch(`${srv.baseUrl}/api/admin/session`, {
       headers: { ...ua, Cookie: adminCookie },
     })).json();
     assert.equal(sess6d.authorized, true);
     assert.equal(sess6d.email, 'shubham007ff@gmail.com');
+    assert.equal(sess6d.approverOptions.length, 2);
+
+    // Cross-site Sec-Fetch-Site rejected 403 on admin POST
+    const csrfFetchSite = await fetch(`${srv.baseUrl}/api/admin/challenge/start`, {
+      method: 'POST',
+      headers: { ...ua, 'Sec-Fetch-Site': 'cross-site' },
+      body: JSON.stringify({ secret: 'dual-owner-secret-77' }),
+    });
+    assert.equal(csrfFetchSite.status, 403);
+
+    // Revoke all sessions immediately invalidates active admin session
+    const revAll = await fetch(`${srv.baseUrl}/api/admin/sessions/revoke-all`, {
+      method: 'POST',
+      headers: { ...ua, Cookie: adminCookie },
+    });
+    assert.equal(revAll.status, 200);
+    const afterRev = await (await fetch(`${srv.baseUrl}/api/admin/session`, {
+      headers: { ...ua, Cookie: adminCookie },
+    })).json();
+    assert.equal(afterRev.authorized, false);
 
     // Targeted challenge to only sh***@gmail.com sends strictly 1 email
     sentEmails.length = 0;
     await fetch(`${srv.baseUrl}/api/admin/challenge/start`, {
       method: 'POST',
       headers: ua,
-      body: JSON.stringify({ secret: 'dual-owner-secret-77', approver: 'sh***@gmail.com' }),
+      body: JSON.stringify({ secret: 'dual-owner-secret-77', approver: 'shubham007ff@gmail.com' }),
     });
     assert.equal(sentEmails.length, 1);
     assert.equal(sentEmails[0].email, 'shubham007ff@gmail.com');
+  } finally {
+    srv.close();
+  }
+});
+
+test('security hardening: fails closed without ADMIN_APPROVER_EMAIL, blocks X-Forwarded-For spoofing, & throttles inspect brute-force', async () => {
+  const unconf = await startTestServer({
+    ADMIN_PASS_SECRET: 'strong-secret-999',
+    ADMIN_APPROVER_EMAIL: '',
+    ADMIN_APPROVER_EMAILS: '',
+    ADMIN_EMAILS: '',
+  });
+  try {
+    const sess = await (await fetch(`${unconf.baseUrl}/api/admin/session`)).json();
+    assert.equal(sess.adminConfigured, false);
+    const startRes = await fetch(`${unconf.baseUrl}/api/admin/challenge/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ secret: 'strong-secret-999' }),
+    });
+    assert.equal(startRes.status, 503);
+  } finally {
+    unconf.close();
+  }
+
+  const srv = await startTestServer({
+    ADMIN_PASS_SECRET: 'edge-lockout-secret-88',
+    ADMIN_APPROVER_EMAIL: 'owner@example.com',
+    sendAdminEmail: async () => {},
+  });
+  try {
+    // Spoofing leftmost X-Forwarded-For IP cannot bypass lockout when rightmost edge hop stays same
+    for (let i = 0; i < 5; i++) {
+      const bad = await fetch(`${srv.baseUrl}/api/admin/challenge/start`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-For': `198.51.100.${i + 10}, 203.0.113.55`,
+        },
+        body: JSON.stringify({ secret: `wrong-${i}` }),
+      });
+      assert.equal(bad.status, 403);
+    }
+    const lockedEvenWithSpoof = await fetch(`${srv.baseUrl}/api/admin/challenge/start`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Forwarded-For': '192.0.2.99, 203.0.113.55',
+      },
+      body: JSON.stringify({ secret: 'edge-lockout-secret-88' }),
+    });
+    assert.equal(lockedEvenWithSpoof.status, 429);
+
+    // 5 failed nonce inspect checks lock out attacker IP (429)
+    for (let j = 0; j < 5; j++) {
+      const badInsp = await fetch(`${srv.baseUrl}/api/admin/challenge/inspect?id=chg_0123456789abcdef012345&nonce=wrong${j}`, {
+        headers: { 'X-Real-Ip': '203.0.113.77' },
+      });
+      assert.equal(badInsp.status, 403);
+    }
+    const inspLocked = await fetch(`${srv.baseUrl}/api/admin/challenge/inspect?id=chg_0123456789abcdef012345&nonce=another`, {
+      headers: { 'X-Real-Ip': '203.0.113.77' },
+    });
+    assert.equal(inspLocked.status, 429);
   } finally {
     srv.close();
   }

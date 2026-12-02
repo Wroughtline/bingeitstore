@@ -62,8 +62,8 @@ const LAST_UPDATED = 'December 1, 2026';
 
 function getMerchantInfo() {
   const env = import.meta.env;
-  const merchantName = (env.VITE_MERCHANT_NAME || 'BingeIt (Mohan Sharma)').trim();
-  const supportEmail = (env.VITE_SUPPORT_EMAIL || 'mohanrajauria@gmail.com').trim();
+  const merchantName = (env.VITE_MERCHANT_NAME || 'BingeIt').trim();
+  const supportEmail = (env.VITE_SUPPORT_EMAIL || 'support@bingeit.app').trim();
   const supportPhone = (env.VITE_SUPPORT_PHONE || '').trim();
   const businessAddress = (env.VITE_BUSINESS_ADDRESS || '').trim();
   const runtimeOrigin =

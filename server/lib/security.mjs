@@ -261,7 +261,21 @@ export function summarizeUa(uaRaw) {
 }
 
 export function clientIp(req) {
-  return String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim();
+  const vercelFwd = String(req.headers['x-vercel-forwarded-for'] || '').trim();
+  if (vercelFwd) {
+    return vercelFwd.split(',')[0].trim();
+  }
+  const realIp = String(req.headers['x-real-ip'] || '').trim();
+  if (realIp) {
+    return realIp.split(',')[0].trim();
+  }
+  const xff = String(req.headers['x-forwarded-for'] || '').trim();
+  if (xff) {
+    const parts = xff.split(',').map((s) => s.trim()).filter(Boolean);
+    // Rightmost edge hop prevents clients from spoofing leftmost X-Forwarded-For addresses
+    if (parts.length > 0) return parts[parts.length - 1];
+  }
+  return String(req.socket?.remoteAddress || 'unknown').trim() || 'unknown';
 }
 
 export function isHttpsRequest(cfg, req) {
@@ -275,6 +289,8 @@ export function formatAdminCookie(cfg, token, maxAgeSec, req) {
 }
 
 export function isTrustedMutationOrigin(cfg, req) {
+  const fetchSite = String(req.headers['sec-fetch-site'] || '').trim().toLowerCase();
+  if (fetchSite === 'cross-site') return false;
   const origin = String(req.headers.origin || '').trim().replace(/\/$/, '');
   if (!origin) return true;
   const host = req.headers['x-forwarded-host'] || req.headers.host || '';

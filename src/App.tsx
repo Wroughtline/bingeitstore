@@ -126,7 +126,7 @@ export function App() {
   const [route, setRoute] = useState<AppRoute>(() =>
     typeof window !== 'undefined' ? resolveAppRoute(window.location.pathname) : '/'
   );
-  const supportEmail = (import.meta.env.VITE_SUPPORT_EMAIL || 'mohanrajauria@gmail.com').trim();
+  const supportEmail = (import.meta.env.VITE_SUPPORT_EMAIL || 'support@bingeit.app').trim();
 
   const navigateTo = useCallback((target: string) => {
     setMobileMenuOpen(false);

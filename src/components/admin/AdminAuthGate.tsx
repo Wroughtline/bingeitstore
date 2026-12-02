@@ -51,7 +51,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
   onSessionClaimed,
 }) => {
   const [secretInput, setSecretInput] = useState('');
-  const [selectedApprover, setSelectedApprover] = useState<string>('all');
+  const [approverEmailInput, setApproverEmailInput] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState('');
   const [pendingChallenge, setPendingChallenge] = useState<AdminChallengeStart | null>(null);
@@ -120,9 +120,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
     setAuthError('');
     setAuthBusy(true);
     try {
-      const targetChoice = (adminStatus?.approverOptions && adminStatus.approverOptions.length > 1)
-        ? selectedApprover
-        : undefined;
+      const targetChoice = approverEmailInput.trim() || undefined;
       const ch = await startAdminChallenge(cleaned, targetChoice);
       setPendingChallenge(ch);
     } catch (err) {
@@ -290,41 +288,9 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
       ) : (
         <>
           <p className="passgen-card-desc">
-            Passcode alone cannot unlock this console. After passcode check, a single-use approval email is sent to{' '}
-            <strong>{adminStatus?.approverMasked || 'authorized owner email'}</strong>{' '}
-            (unlocks session for <strong>{formatSessionWindow(adminStatus?.sessionTtlSec).toLowerCase()}</strong>).
+            Passcode alone cannot unlock this console. After passcode check, a single-use approval email is dispatched strictly to the configured owner inbox(es).
           </p>
           <form onSubmit={handleStart2FA}>
-            {adminStatus?.approverOptions && adminStatus.approverOptions.length > 1 ? (
-              <div className="field">
-                <label>Verification Email Recipient</label>
-                <div className="admin-tabs-bar" role="radiogroup" aria-label="Select verification inbox" style={{ marginBottom: 4 }}>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={selectedApprover === 'all'}
-                    className={`tab-btn ${selectedApprover === 'all' ? 'tab-btn-active' : ''}`}
-                    onClick={() => setSelectedApprover('all')}
-                    disabled={authBusy}
-                  >
-                    Both Emails
-                  </button>
-                  {adminStatus.approverOptions.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={selectedApprover === opt.id}
-                      className={`tab-btn ${selectedApprover === opt.id ? 'tab-btn-active' : ''}`}
-                      onClick={() => setSelectedApprover(opt.id)}
-                      disabled={authBusy}
-                    >
-                      {opt.masked}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
             <div className="field">
               <label htmlFor="admin-secret-input">Owner Passcode (Factor 1)</label>
               <input
@@ -335,6 +301,19 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
                 value={secretInput}
                 onChange={(e) => setSecretInput(e.target.value)}
                 placeholder="Enter owner passcode"
+                disabled={authBusy}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="admin-approver-input">Specific Admin Email (Optional)</label>
+              <input
+                id="admin-approver-input"
+                className="input"
+                type="email"
+                autoComplete="email"
+                value={approverEmailInput}
+                onChange={(e) => setApproverEmailInput(e.target.value)}
+                placeholder="Leave blank to send 2FA link to all configured admins"
                 disabled={authBusy}
               />
             </div>

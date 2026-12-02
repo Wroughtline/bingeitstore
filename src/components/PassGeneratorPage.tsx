@@ -5,6 +5,7 @@ import {
   fetchAdminSession,
   listAdminPasses,
   logoutAdminSession,
+  revokeAllAdminSessions,
   type AdminOverviewData,
   type AdminSessionStatus,
   type PassCodeRecord,
@@ -94,6 +95,13 @@ export const PassGeneratorPage: React.FC<PassGeneratorPageProps> = ({
     await refreshAdminState();
   }
 
+  async function handleRevokeAll() {
+    await revokeAllAdminSessions().catch(() => {});
+    setOverview(null);
+    setRecentPasses([]);
+    await refreshAdminState();
+  }
+
   const authorized = Boolean(adminStatus?.authorized && !approvalParams);
 
   return (
@@ -105,7 +113,7 @@ export const PassGeneratorPage: React.FC<PassGeneratorPageProps> = ({
           </button>
           <span className="legal-pill">
             <ShieldIcon size={13} />
-            DB: {adminStatus?.projectId || 'CONNECTING'} · 2FA PROTECTED
+            {adminStatus?.projectId ? `DB: ${adminStatus.projectId} · ` : ''}2FA PROTECTED
           </span>
         </div>
 
@@ -116,7 +124,9 @@ export const PassGeneratorPage: React.FC<PassGeneratorPageProps> = ({
               <BingeWord>BINGEIT</BingeWord> ADMIN CONSOLE
             </h1>
             <p className="legal-lead" style={{ marginBottom: 0 }}>
-              Protected by owner passcode + email verification to {adminStatus?.approverMasked || 'authorized owner email'}.
+              {authorized && adminStatus?.approverMasked
+                ? `Protected by owner passcode + verified email approval (${adminStatus.approverMasked}).`
+                : 'Protected by owner passcode + strict server-verified email 2FA.'}
             </p>
           </header>
 
@@ -141,9 +151,14 @@ export const PassGeneratorPage: React.FC<PassGeneratorPageProps> = ({
                     </span>
                   ) : null}
                 </div>
-                <button type="button" className="btn btn-glass btn-sm" onClick={handleLock}>
-                  LOCK SESSION
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <button type="button" className="btn btn-glass btn-sm" onClick={handleRevokeAll}>
+                    REVOKE ALL SESSIONS
+                  </button>
+                  <button type="button" className="btn btn-glass btn-sm" onClick={handleLock}>
+                    LOCK SESSION
+                  </button>
+                </div>
               </div>
 
               <div className="admin-tabs-bar" role="tablist" aria-label="Admin sections">

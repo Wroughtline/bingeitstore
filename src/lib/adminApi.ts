@@ -62,6 +62,10 @@ export function logoutAdminSession() {
   return apiFetch<{ loggedOut: boolean }>('/api/admin/logout', { method: 'POST' });
 }
 
+export function revokeAllAdminSessions() {
+  return apiFetch<{ revokedAll: boolean; revokedCount: number }>('/api/admin/sessions/revoke-all', { method: 'POST' });
+}
+
 export function fetchAdminOverview() {
   return apiFetch<AdminOverviewData>('/api/admin/overview');
 }

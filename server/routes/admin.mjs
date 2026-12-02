@@ -39,24 +39,40 @@ export function handleAdminRoute(ctx) {
     isLicenseActive,
   } = ctx;
 
+  function isAuthorizedApproverEmail(emailRaw) {
+    const clean = String(emailRaw || '').trim().toLowerCase();
+    if (!clean) return false;
+    const approverSet = cfg.adminApproverEmailSet || new Set(cfg.adminApproverEmails || []);
+    const canonicalSet = cfg.adminApproverCanonicalSet || new Set();
+    return approverSet.has(clean) || canonicalSet.has(canonicalizeEmail(clean));
+  }
+
   async function authorizeAdminSession(req) {
     const cookies = parseCookies(req);
     const token = cookies.bi_admin_sess || String(req.headers['x-admin-session'] || '').trim();
     if (!token) return { ok: false, method: null, email: '', jti: '', expiresAtMs: 0 };
     const decoded = verifyAdminSessionToken(cfg.tokenSecret, token, cfg.nowFn());
-    if (!decoded?.jti) return { ok: false, method: null, email: '', jti: '', expiresAtMs: 0 };
+    if (!decoded?.jti || !decoded?.uaHash || !decoded?.email) {
+      return { ok: false, method: null, email: '', jti: '', expiresAtMs: 0 };
+    }
     const reqUaHash = sha256Hex(req.headers['user-agent'] || '');
-    if (decoded.uaHash && decoded.uaHash !== reqUaHash) {
+    if (!timingSafeHexEqual(decoded.uaHash, reqUaHash)) {
       return { ok: false, method: null, email: '', jti: '', expiresAtMs: 0 };
     }
     const rec = await repo.readDoc('adminSessions', decoded.jti);
     if (!rec || rec.active !== true || Number(rec.expiresAtMs || 0) <= cfg.nowFn()) {
       return { ok: false, method: null, email: '', jti: '', expiresAtMs: 0 };
     }
+    if (!rec.email || canonicalizeEmail(rec.email) !== canonicalizeEmail(decoded.email)) {
+      return { ok: false, method: null, email: '', jti: '', expiresAtMs: 0 };
+    }
+    if (!isAuthorizedApproverEmail(rec.email)) {
+      return { ok: false, method: null, email: '', jti: '', expiresAtMs: 0 };
+    }
     return {
       ok: true,
       method: '2fa_email',
-      email: rec.email || decoded.email || cfg.adminApproverEmail,
+      email: rec.email,
       jti: decoded.jti,
       expiresAtMs: Number(rec.expiresAtMs),
     };
@@ -103,19 +119,30 @@ export function handleAdminRoute(ctx) {
 
     if (pathname === '/api/admin/session' && req.method === 'GET') {
       const authz = await authorizeAdminSession(req);
-      const approverList = cfg.adminApproverEmails || [cfg.adminApproverEmail];
+      const approverList = Array.isArray(cfg.adminApproverEmails) ? cfg.adminApproverEmails : [];
+      const adminConfigured = Boolean(cfg.adminPassSecret.length >= 8 && approverList.length > 0);
+      if (!authz.ok) {
+        return sendJson(res, 200, {
+          authorized: false,
+          method: null,
+          twoFactorRequired: true,
+          adminConfigured,
+          email: '',
+          expiresAtMs: 0,
+        });
+      }
       return sendJson(res, 200, {
-        authorized: authz.ok,
+        authorized: true,
         method: authz.method,
         twoFactorRequired: true,
         approverMasked: approverList.map(maskEmail).join(' · '),
         approverOptions: approverList.map((em) => ({ id: maskEmail(em), masked: maskEmail(em) })),
         sessionTtlSec: cfg.adminSessionTtlSec,
-        adminConfigured: Boolean(cfg.adminPassSecret.length >= 8 && cfg.adminApproverEmail),
+        adminConfigured,
         secretConfigured: cfg.adminPassSecret.length >= 8,
         firestoreAdminConfigured: repo.useFirestore(),
         projectId: cfg.firebaseProjectId || (cfg.sandboxMode ? 'local-sandbox' : ''),
-        email: authz.ok ? authz.email : '',
+        email: authz.email,
         expiresAtMs: authz.expiresAtMs || 0,
       });
     }
@@ -127,13 +154,16 @@ export function handleAdminRoute(ctx) {
       if (cfg.adminPassSecret.length < 8) {
         return sendJson(res, 503, { error: 'ADMIN_PASS_SECRET is not configured on server.' });
       }
+      if (!cfg.adminApproverEmails || cfg.adminApproverEmails.length === 0) {
+        return sendJson(res, 503, { error: 'ADMIN_APPROVER_EMAIL is not configured on server.' });
+      }
       const ip = clientIp(req);
       const rate = await rateLimiter.checkPasscode(ip);
       if (rate.blocked) {
         return sendJson(res, 429, { error: `Too many failed passcode attempts. Try again in ${rate.waitMin} minute(s).` });
       }
       const body = parseJsonSafe(await readRawBody(req)) || {};
-      const provided = String(body.secret || req.headers['x-admin-secret'] || '').trim();
+      const provided = String(body.secret || '').trim();
       if (!provided || !timingSafeHexEqual(sha256Hex(provided), sha256Hex(cfg.adminPassSecret))) {
         await rateLimiter.recordPasscodeFailure(ip);
         await rateLimiter.recordAuditLog({ event: 'passcode_failed', actor: 'unknown', ipMasked: maskIp(ip) });
@@ -212,6 +242,15 @@ export function handleAdminRoute(ctx) {
     }
 
     if (pathname === '/api/admin/challenge/inspect' && req.method === 'GET') {
+      const ip = clientIp(req);
+      const blocked = await rateLimiter.checkBlocked('admin_inspect_fail', ip);
+      if (blocked.blocked) {
+        return sendJson(res, 429, { error: `Too many invalid verification link checks. Try again in ${blocked.waitMin} minute(s).` });
+      }
+      const bucket = await rateLimiter.consumeBucket('admin_inspect_ip', ip, 25, 15 * 60 * 1000);
+      if (!bucket.allowed) {
+        return sendJson(res, 429, { error: `Too many verification requests. Wait ${bucket.retryAfterMin} minute(s).` });
+      }
       const challengeId = String(url.searchParams.get('id') || '').trim();
       const nonce = String(url.searchParams.get('nonce') || '').trim();
       const approverTag = String(url.searchParams.get('approver') || '').trim();
@@ -220,11 +259,14 @@ export function handleAdminRoute(ctx) {
       }
       const rec = await repo.readDoc('adminChallenges', challengeId);
       if (!rec || !rec.approvalNonceHash || !timingSafeHexEqual(sha256Hex(nonce), rec.approvalNonceHash)) {
+        await rateLimiter.recordFailure('admin_inspect_fail', ip, 5, 15 * 60 * 1000, 15 * 60 * 1000);
+        await rateLimiter.recordAuditLog({ event: 'admin_inspect_failed', actor: 'unknown', target: challengeId, ipMasked: maskIp(ip) });
         return sendJson(res, 403, { error: 'This approval link is invalid, expired, or already used.' });
       }
       if (cfg.nowFn() > Number(rec.expiresAtMs || 0)) {
         return sendJson(res, 410, { error: 'This 2FA verification link has expired. Request a new one from the console.' });
       }
+      await rateLimiter.clearFailures('admin_inspect_fail', ip);
       const resolvedApprover = resolveInspectApproverEmail(rec, approverTag);
       return sendJson(res, 200, {
         challengeId,
@@ -239,15 +281,21 @@ export function handleAdminRoute(ctx) {
     }
 
     if (pathname === '/api/admin/challenge/approve' && req.method === 'POST') {
+      if (!cfg.adminApproverEmails || cfg.adminApproverEmails.length === 0) {
+        return sendJson(res, 503, { error: 'ADMIN_APPROVER_EMAIL is not configured on server.' });
+      }
+      const ip = clientIp(req);
+      const blocked = await rateLimiter.checkBlocked('admin_approve_fail', ip);
+      if (blocked.blocked) {
+        return sendJson(res, 429, { error: `Too many failed approval attempts. Try again in ${blocked.waitMin} minute(s).` });
+      }
       const user = await authenticateRequest(req);
       if (!user) return sendJson(res, 401, { error: 'Sign in verification via your email link is required.' });
       const userEmail = String(user.email || '').trim().toLowerCase();
-      const approverSet = cfg.adminApproverEmailSet || new Set([cfg.adminApproverEmail]);
-      const canonicalSet = cfg.adminApproverCanonicalSet || new Set([canonicalizeEmail(cfg.adminApproverEmail)]);
-      const isAuthorizedApprover = approverSet.has(userEmail) || canonicalSet.has(canonicalizeEmail(userEmail));
-      if (!isAuthorizedApprover) {
-        const maskedAllowed = (cfg.adminApproverEmails || [cfg.adminApproverEmail]).map(maskEmail).join(' or ');
-        return sendJson(res, 403, { error: `Only ${maskedAllowed} can approve admin access.` });
+      if (!isAuthorizedApproverEmail(userEmail)) {
+        await rateLimiter.recordFailure('admin_approve_fail', ip, 5, 15 * 60 * 1000, 15 * 60 * 1000);
+        await rateLimiter.recordAuditLog({ event: 'admin_approve_unauthorized', actor: userEmail || user.uid, ipMasked: maskIp(ip) });
+        return sendJson(res, 403, { error: 'Your signed-in email is not authorized to approve admin access.' });
       }
       if (!user.emailVerified && !(cfg.sandboxMode && user.mode === 'sandbox')) {
         return sendJson(res, 403, { error: 'Verified owner email session is required.' });
@@ -264,6 +312,7 @@ export function handleAdminRoute(ctx) {
         if (rec.status !== 'pending') throw new HttpError(409, 'This 2FA request has already been used.');
         if (cfg.nowFn() > Number(rec.expiresAtMs || 0)) throw new HttpError(410, '2FA challenge expired.');
         if (!rec.approvalNonceHash || !timingSafeHexEqual(sha256Hex(approvalNonce), rec.approvalNonceHash)) {
+          await rateLimiter.recordFailure('admin_approve_fail', ip, 5, 15 * 60 * 1000, 15 * 60 * 1000);
           throw new HttpError(403, 'Invalid approval verification token.');
         }
         if (Number(user.authTimeSec || 0) < Number(rec.createdAtSec || 0) - 15) {
@@ -279,16 +328,22 @@ export function handleAdminRoute(ctx) {
         await repo.writeDoc('adminChallenges', challengeId, updated);
         return updated;
       });
+      await rateLimiter.clearFailures('admin_approve_fail', ip);
       await rateLimiter.recordAuditLog({
         event: 'challenge_approved',
         actor: userEmail,
         target: challengeId,
-        ipMasked: maskIp(clientIp(req)),
+        ipMasked: maskIp(ip),
       });
       return sendJson(res, 200, { approved: true, challengeId: result.id });
     }
 
     if (pathname === '/api/admin/challenge/claim' && req.method === 'POST') {
+      const ip = clientIp(req);
+      const bucket = await rateLimiter.consumeBucket('admin_claim_ip', ip, 120, 5 * 60 * 1000);
+      if (!bucket.allowed) {
+        return sendJson(res, 429, { error: `Too many claim checks. Wait ${bucket.retryAfterMin} minute(s).` });
+      }
       const body = parseJsonSafe(await readRawBody(req)) || {};
       const challengeId = String(body.challengeId || '').trim();
       const pollToken = String(body.pollToken || '').trim();
@@ -386,6 +441,31 @@ export function handleAdminRoute(ctx) {
     const authz = await authorizeAdminSession(req);
     if (!authz.ok) {
       return sendJson(res, 401, { error: '2FA email-verified admin session required.' });
+    }
+
+    if (pathname === '/api/admin/sessions/revoke-all' && req.method === 'POST') {
+      const allSess = await repo.listAllDocs('adminSessions', 200);
+      const nowMs = cfg.nowFn();
+      let revokedCount = 0;
+      for (const s of allSess) {
+        const jti = s?.jti || s?._docId;
+        if (!jti || s?.active !== true) continue;
+        await repo.writeDoc('adminSessions', jti, {
+          ...s,
+          active: false,
+          revokedAtMs: nowMs,
+          revokedBy: authz.email,
+        });
+        revokedCount += 1;
+      }
+      await rateLimiter.recordAuditLog({
+        event: 'admin_sessions_revoked_all',
+        actor: authz.email,
+        target: `count=${revokedCount}`,
+        ipMasked: maskIp(clientIp(req)),
+      });
+      res.setHeader('Set-Cookie', formatAdminCookie(cfg, '', 0, req));
+      return sendJson(res, 200, { revokedAll: true, revokedCount });
     }
 
     if (pathname === '/api/admin/pass/list' && req.method === 'GET') {

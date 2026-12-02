@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { canonicalizeEmail } from './security.mjs';
+import { canonicalizeEmail, VALID_EMAIL_RE } from './security.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT_DIR = path.resolve(__dirname, '../..');
@@ -148,29 +148,22 @@ export function createConfig(overrides = {}) {
     String(env.GITHUB_RELEASE_DISCOVERY || '').toLowerCase() === 'true'
   );
 
-  const rawApproverList = String(
-    env.ADMIN_APPROVER_EMAILS || env.ADMIN_APPROVER_EMAIL || 'mohanrajauria@gmail.com,shubham007ff@gmail.com'
-  );
+  const rawApproverList = String(env.ADMIN_APPROVER_EMAILS || env.ADMIN_APPROVER_EMAIL || '');
   const adminApproverEmails = [];
   const adminApproverEmailSet = new Set();
   for (const rawItem of rawApproverList.split(',')) {
     const clean = rawItem.trim().toLowerCase();
-    if (!clean || adminApproverEmailSet.has(clean)) continue;
+    if (!clean || !VALID_EMAIL_RE.test(clean) || adminApproverEmailSet.has(clean)) continue;
     adminApproverEmailSet.add(clean);
     adminApproverEmails.push(clean);
-  }
-  if (adminApproverEmails.length === 0) {
-    adminApproverEmails.push('mohanrajauria@gmail.com', 'shubham007ff@gmail.com');
-    adminApproverEmailSet.add('mohanrajauria@gmail.com');
-    adminApproverEmailSet.add('shubham007ff@gmail.com');
   }
   const adminApproverCanonicalSet = new Set(adminApproverEmails.map((em) => canonicalizeEmail(em)));
 
   const adminEmailSet = new Set(
-    String(env.ADMIN_EMAILS || env.VITE_SUPPORT_EMAIL || 'mohanrajauria@gmail.com,shubham007ff@gmail.com')
+    String(env.ADMIN_EMAILS || '')
       .split(',')
       .map((s) => s.trim().toLowerCase())
-      .filter(Boolean)
+      .filter((s) => VALID_EMAIL_RE.test(s))
   );
   for (const em of adminApproverEmails) adminEmailSet.add(em);
 
@@ -198,7 +191,7 @@ export function createConfig(overrides = {}) {
     stripeWebhookSecret: (env.STRIPE_WEBHOOK_SECRET || '').trim(),
     sandboxMode,
     adminPassSecret: (env.ADMIN_PASS_SECRET || '').trim(),
-    adminApproverEmail: adminApproverEmails[0],
+    adminApproverEmail: adminApproverEmails[0] || '',
     adminApproverEmails,
     adminApproverEmailSet,
     adminApproverCanonicalSet,
