@@ -19,6 +19,7 @@ import { OfferClaimModal } from './components/OfferClaimModal';
 import { PassGeneratorPage } from './components/PassGeneratorPage';
 import { PeekJourneySection } from './components/PeekJourneySection';
 import { PricingSection } from './components/PricingSection';
+import { ReferralSection } from './components/ReferralSection';
 import { RolodexHero } from './components/RolodexHero';
 import { ScrollVortex } from './components/ScrollVortex';
 import { DashboardPage } from './components/dashboard/DashboardPage';
@@ -790,14 +791,19 @@ export function App() {
               plan={activePlan}
               health={health}
               license={license}
-              hasSession={Boolean(session)}
               claimHighlightKey={claimHighlightTick}
+              onClaimOffer={() => openOfferFlow('pricing')}
+              onBuyPlan={openBuyFlow}
+              onOpenDashboard={() => navigateTo('/dashboard')}
+            />
+
+            <ReferralSection
+              health={health}
+              hasSession={Boolean(session)}
               onSignIn={() => {
                 setAuthInitialMode('signin');
                 setAuthModalOpen(true);
               }}
-              onClaimOffer={() => openOfferFlow('pricing')}
-              onBuyPlan={openBuyFlow}
               onOpenDashboard={() => navigateTo('/dashboard')}
             />
 

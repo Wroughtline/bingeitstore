@@ -2,15 +2,13 @@ import React, { useRef } from 'react';
 import type { HealthStatus, LicenseRecord, Plan } from '../lib/storeApi';
 import { usePathHighlight } from '../lib/usePathHighlight';
 import { BingeWord } from './BingeWord';
-import { CheckIcon, ShieldIcon, UsersIcon } from './Icons';
+import { CheckIcon } from './Icons';
 
 interface PricingSectionProps {
   plan: Plan;
   health: HealthStatus | null;
   license: LicenseRecord | null;
-  hasSession: boolean;
   claimHighlightKey?: number;
-  onSignIn: () => void;
   onClaimOffer: () => void;
   onBuyPlan: (plan: Plan) => void;
   onOpenDashboard: () => void;
@@ -20,23 +18,17 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
   plan,
   health,
   license,
-  hasSession,
   claimHighlightKey = 0,
-  onSignIn,
   onClaimOffer,
   onBuyPlan,
   onOpenDashboard,
 }) => {
   const offer = health?.offer;
-  const referrals = health?.referrals;
   const gatewayActive = Boolean(health?.razorpayConfigured || health?.stripeConfigured || health?.sandboxMode);
   // Default to showing the Dec 1-15 launch offer before /api/health resolves so initial paint never flashes pricing.
   const showLaunchOffer = offer ? Boolean(offer.active || offer.upcoming || !gatewayActive) : true;
   const offerActive = offer ? offer.active : true;
   const promoDays = offer?.durationDays ?? 15;
-  const requiresPaid = referrals?.requiresPaidUpgrade ?? true;
-  const referrerDays = referrals?.referrerBonusDays ?? 7;
-  const refereeDays = referrals?.refereeBonusDays ?? 0;
   const isActive = license?.status === 'active';
   const claimBtnRef = useRef<HTMLButtonElement>(null);
   const { blinking: claimBlinking, stopBlinking: stopClaimBlink } = usePathHighlight(
@@ -51,23 +43,6 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
     'Strict 15-day launch license · no card required',
   ];
 
-  const referralFeatures = [
-    requiresPaid
-      ? `Earn +${referrerDays} extra ${referrerDays === 1 ? 'day' : 'days'} when a friend unlocks a Paid Pass or Pass Key`
-      : `Earn +${referrerDays} extra ${referrerDays === 1 ? 'day' : 'days'} per verified friend invite`,
-    requiresPaid
-      ? `Free 15-day launch claims stay strictly capped at ${promoDays} days`
-      : `Up to ${referrals?.maxReferralsPerUser ?? 12} rewarded invites per account`,
-    ...(refereeDays > 0
-      ? [
-          requiresPaid
-            ? `Invited friends receive +${refereeDays} bonus ${refereeDays === 1 ? 'day' : 'days'} on paid upgrade`
-            : `Invited friends receive +${refereeDays} welcome ${refereeDays === 1 ? 'day' : 'days'}`,
-        ]
-      : []),
-    'Track invite status, keys & expiry in Dashboard',
-  ];
-
   return (
     <section id="pricing" className="pricing-section">
       <div className="pricing-glow" aria-hidden="true" />
@@ -78,7 +53,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
           <p className="section-lead">
             {showLaunchOffer ? (
               <>
-                Enjoy <BingeWord>BingeIt</BingeWord> free for {promoDays} days across macOS, Windows, and Android, plus earn bonus days by inviting friends.
+                Enjoy <BingeWord>BingeIt</BingeWord> free for {promoDays} days across macOS, Windows, and Android.
               </>
             ) : (
               'One pass across macOS, Windows, and Android.'
@@ -86,7 +61,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
           </p>
         </div>
 
-        <div className="tiers-grid">
+        <div className="tiers-grid tiers-grid--single">
           <article className="tier-card tier-card--growth">
             <div>
               <h3 className="tier-name">
@@ -150,39 +125,6 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                 GET PASS — ₹{plan.priceInr}
               </button>
             )}
-          </article>
-
-          <article id="security" className="tier-card tier-card--glass">
-            <div>
-              <h3 className="tier-name">INVITE &amp; EXTEND</h3>
-              <div className="tier-price-row tabular-nums">
-                <span className="tier-price">+{referrerDays}D</span>
-                <span className="tier-cycle">{requiresPaid ? '/ PAID FRIEND UPGRADE' : '/ VERIFIED FRIEND'}</span>
-              </div>
-              <p className="tier-summary">
-                {requiresPaid
-                  ? 'Share your invite link — earn bonus days only when invited friends upgrade to a Paid Pass or Pass Key.'
-                  : 'Share your invite link and extend your subscription without any card or checkout.'}
-              </p>
-              <ul className="tier-list">
-                {referralFeatures.map((item) => (
-                  <li key={item}>
-                    <UsersIcon size={15} />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <button
-              type="button"
-              className="btn btn-glass btn-lg"
-              style={{ width: '100%' }}
-              onClick={hasSession ? onOpenDashboard : onSignIn}
-            >
-              <ShieldIcon size={15} />
-              {hasSession ? 'OPEN REFERRAL HUB' : 'GET REFERRAL LINK'}
-            </button>
           </article>
         </div>
       </div>
