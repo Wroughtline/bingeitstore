@@ -1,4 +1,5 @@
 import React from 'react';
+import { BingeWord, renderBingeWords } from './BingeWord';
 import { ArrowRightIcon, ClockIcon, DownloadIcon, GiftIcon, PlayIcon, UsersIcon } from './Icons';
 
 export interface CaptureItem {
@@ -44,7 +45,9 @@ export const CaptureShowcase: React.FC = () => {
     <section id="showcase" className="editorial-section">
       <div className="container">
         <div className="section-header-block">
-          <h2 className="section-display">HOW TO BINGE ?</h2>
+          <h2 className="section-display">
+            HOW TO <BingeWord>BINGE</BingeWord> ?
+          </h2>
         </div>
 
         <div className="binge-flow-box">
@@ -59,8 +62,8 @@ export const CaptureShowcase: React.FC = () => {
                     </span>
                   </div>
                   <div className="binge-flow-copy">
-                    <h3 className="binge-flow-title">{step.title}</h3>
-                    <p className="binge-flow-desc">{step.desc}</p>
+                    <h3 className="binge-flow-title">{renderBingeWords(step.title)}</h3>
+                    <p className="binge-flow-desc">{renderBingeWords(step.desc)}</p>
                   </div>
                 </li>
                 {idx < FLOW_STEPS.length - 1 && (

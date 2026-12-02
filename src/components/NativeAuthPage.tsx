@@ -8,6 +8,7 @@ import {
   type AuthSession,
 } from '../lib/firebase';
 import { createAppAuthHandoff } from '../lib/storeApi';
+import { BingeWord } from './BingeWord';
 import { CheckIcon, PlatformIcon, ShieldIcon } from './Icons';
 
 interface NativeAuthPageProps {
@@ -174,20 +175,24 @@ export const NativeAuthPage: React.FC<NativeAuthPageProps> = ({
       <div className="container legal-container">
         <div className="legal-topbar">
           <button type="button" className="btn btn-glass btn-sm" onClick={onBackHome}>
-            ← BACK TO BINGEIT
+            ← BACK TO <BingeWord>BINGEIT</BingeWord>
           </button>
           <span className="legal-pill">
             <PlatformIcon platform={label} />
-            <span>BINGEIT FOR {label.toUpperCase()}</span>
+            <span>
+              <BingeWord>BINGEIT</BingeWord> FOR {label.toUpperCase()}
+            </span>
           </span>
         </div>
 
         <div className="legal-document">
           <header className="legal-doc-header">
             <span className="legal-kicker">APP AUTHENTICATION · GOOGLE &amp; EMAIL SIGN-UP</span>
-            <h1 className="legal-title">CONNECT YOUR BINGEIT APP</h1>
+            <h1 className="legal-title">
+              CONNECT YOUR <BingeWord>BINGEIT</BingeWord> APP
+            </h1>
             <p className="legal-lead" style={{ marginBottom: 0 }}>
-              Sign up or sign in cleanly in your browser and send a short-lived verified session back to BingeIt for {label}.
+              Sign up or sign in cleanly in your browser and send a short-lived verified session back to <BingeWord>BingeIt</BingeWord> for {label}.
             </p>
           </header>
 
@@ -195,7 +200,7 @@ export const NativeAuthPage: React.FC<NativeAuthPageProps> = ({
             {!validRequest ? (
               <>
                 <div className="alert alert-error" role="alert">
-                  Invalid or untrusted app callback parameters. Return to your BingeIt app and click Continue with Google again.
+                  Invalid or untrusted app callback parameters. Return to your <BingeWord>BingeIt</BingeWord> app and click Continue with Google again.
                 </div>
                 <button type="button" className="btn btn-glass" onClick={onBackHome} style={{ marginTop: 12 }}>
                   RETURN TO STORE
@@ -205,13 +210,15 @@ export const NativeAuthPage: React.FC<NativeAuthPageProps> = ({
               <>
                 <div className="alert alert-ok" role="status" style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                   <CheckIcon size={18} />
-                  <span>Authentication verified! Returning you to BingeIt for {label}…</span>
+                  <span>
+                    Authentication verified! Returning you to <BingeWord>BingeIt</BingeWord> for {label}…
+                  </span>
                 </div>
                 <p className="passgen-card-desc" style={{ marginTop: 14 }}>
-                  If BingeIt does not come to the front automatically, click the button below:
+                  If <BingeWord>BingeIt</BingeWord> does not come to the front automatically, click the button below:
                 </p>
                 <a className="btn btn-gradient btn-lg" href={handoffUrl} style={{ width: '100%', textAlign: 'center' }}>
-                  OPEN BINGEIT APP
+                  OPEN <BingeWord>BINGEIT</BingeWord> APP
                 </a>
               </>
             ) : (
@@ -245,7 +252,13 @@ export const NativeAuthPage: React.FC<NativeAuthPageProps> = ({
                       disabled={busy}
                       onClick={completeHandoff}
                     >
-                      {busy ? 'CONNECTING TO APP…' : `CONTINUE TO BINGEIT AS ${session.email.toUpperCase()}`}
+                      {busy ? (
+                        'CONNECTING TO APP…'
+                      ) : (
+                        <>
+                          CONTINUE TO <BingeWord>BINGEIT</BingeWord> AS {session.email.toUpperCase()}
+                        </>
+                      )}
                     </button>
                     {isFirebaseConfigured && (
                       <button

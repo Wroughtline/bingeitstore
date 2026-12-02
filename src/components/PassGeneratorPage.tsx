@@ -9,6 +9,7 @@ import {
   type AdminSessionStatus,
   type PassCodeRecord,
 } from '../lib/storeApi';
+import { BingeWord } from './BingeWord';
 import { CheckIcon, ShieldIcon } from './Icons';
 import { AdminAuthGate } from './admin/AdminAuthGate';
 import { AdminOverviewTab } from './admin/AdminOverviewTab';
@@ -98,7 +99,7 @@ export const PassGeneratorPage: React.FC<PassGeneratorPageProps> = ({
       <div className="container dash-container">
         <div className="legal-topbar">
           <button type="button" className="btn btn-glass btn-sm" onClick={onBackHome}>
-            ← BACK TO BINGEIT
+            ← BACK TO <BingeWord>BINGEIT</BingeWord>
           </button>
           <span className="legal-pill">
             <ShieldIcon size={13} />
@@ -109,7 +110,9 @@ export const PassGeneratorPage: React.FC<PassGeneratorPageProps> = ({
         <div className="legal-document">
           <header className="legal-doc-header">
             <span className="legal-kicker">OWNER CONSOLE · 2FA EMAIL APPROVAL · NOT INDEXED</span>
-            <h1 className="legal-title">BINGEIT ADMIN CONSOLE</h1>
+            <h1 className="legal-title">
+              <BingeWord>BINGEIT</BingeWord> ADMIN CONSOLE
+            </h1>
             <p className="legal-lead" style={{ marginBottom: 0 }}>
               Protected by owner passcode + email verification to {adminStatus?.approverMasked || 'mo***@gmail.com'}.
             </p>

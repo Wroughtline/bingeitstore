@@ -4,6 +4,7 @@ import {
   confirmResetPassword,
   verifyResetCode,
 } from '../lib/firebase';
+import { BingeWord, renderBingeWords } from './BingeWord';
 import { CheckIcon, LockIcon, ShieldIcon } from './Icons';
 
 interface AuthActionPageProps {
@@ -153,11 +154,13 @@ export const AuthActionPage: React.FC<AuthActionPageProps> = ({
       <div className="container legal-container">
         <div className="legal-topbar">
           <button type="button" className="btn btn-glass btn-sm" onClick={onBackHome}>
-            ← BACK TO BINGEIT
+            ← BACK TO <BingeWord>BINGEIT</BingeWord>
           </button>
           <span className="legal-pill">
             <ShieldIcon size={13} />
-            BINGEIT ACCOUNT SECURITY
+            <span>
+              <BingeWord>BINGEIT</BingeWord> ACCOUNT SECURITY
+            </span>
           </span>
         </div>
 
@@ -172,7 +175,13 @@ export const AuthActionPage: React.FC<AuthActionPageProps> = ({
                   : 'ACCOUNT VERIFICATION'}
             </h1>
             <p className="legal-lead" style={{ marginBottom: 0 }}>
-              {targetEmail ? `Account: ${targetEmail}` : 'Manage your BingeIt security credentials cleanly.'}
+              {targetEmail ? (
+                `Account: ${targetEmail}`
+              ) : (
+                <>
+                  Manage your <BingeWord>BingeIt</BingeWord> security credentials cleanly.
+                </>
+              )}
             </p>
           </header>
 
@@ -183,11 +192,11 @@ export const AuthActionPage: React.FC<AuthActionPageProps> = ({
               <>
                 <div className="alert alert-ok" role="status" style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                   <CheckIcon size={18} />
-                  <span>{completedMessage}</span>
+                  <span>{renderBingeWords(completedMessage)}</span>
                 </div>
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 18 }}>
                   <button type="button" className="btn btn-gradient" onClick={onOpenSignIn}>
-                    SIGN IN TO BINGEIT
+                    SIGN IN TO <BingeWord>BINGEIT</BingeWord>
                   </button>
                   <button type="button" className="btn btn-glass" onClick={onBackHome}>
                     RETURN HOME
@@ -202,7 +211,7 @@ export const AuthActionPage: React.FC<AuthActionPageProps> = ({
                 </h2>
                 {error && (
                   <div className="alert alert-error" role="alert">
-                    {error}
+                    {renderBingeWords(error)}
                   </div>
                 )}
                 <form onSubmit={handleResetSubmit} noValidate>
@@ -248,11 +257,11 @@ export const AuthActionPage: React.FC<AuthActionPageProps> = ({
               <>
                 {error && (
                   <div className="alert alert-error" role="alert">
-                    {error}
+                    {renderBingeWords(error)}
                   </div>
                 )}
                 <button type="button" className="btn btn-glass" onClick={onBackHome} style={{ marginTop: 12 }}>
-                  RETURN TO BINGEIT
+                  RETURN TO <BingeWord>BINGEIT</BingeWord>
                 </button>
               </>
             )}

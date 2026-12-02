@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { DashboardData } from '../../lib/storeTypes';
+import { BingeWord } from '../BingeWord';
 import { CheckIcon, ClockIcon, CopyIcon, GiftIcon, ShieldIcon } from '../Icons';
 
 interface SubscriptionCardProps {
@@ -137,7 +138,7 @@ export const SubscriptionCard: React.FC<SubscriptionCardProps> = ({
             </span>
           </div>
           <p className="dash-muted-copy" style={{ fontSize: 12.5, marginTop: 12 }}>
-            Sign in inside BingeIt for macOS, Windows, or Android with <strong style={{ color: '#fff' }}>{user.email}</strong> — your pass syncs automatically.
+            Sign in inside <BingeWord>BingeIt</BingeWord> for macOS, Windows, or Android with <strong style={{ color: '#fff' }}>{user.email}</strong> — your pass syncs automatically.
           </p>
         </>
       ) : (

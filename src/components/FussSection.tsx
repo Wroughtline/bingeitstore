@@ -1,4 +1,5 @@
 import React from 'react';
+import { BingeWord } from './BingeWord';
 
 const HIGHLIGHTS = [
   {
@@ -25,7 +26,7 @@ export const FussSection: React.FC = () => {
 
         <div className="fuss-card">
           <p className="fuss-summary">
-            bingeIT is an all-in-one movie &amp; series streaming app offered at an extremely cheap
+            <BingeWord>bingeIT</BingeWord> is an all-in-one movie &amp; series streaming app offered at an extremely cheap
             price—bringing top streaming platforms like Netflix, Prime Video, Disney+, and
             JioHotstar together in one clean place, with your first 15 days completely free as a
             Launch Special.

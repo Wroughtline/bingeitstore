@@ -1,5 +1,6 @@
 import React from 'react';
 import type { HealthStatus, LicenseRecord, Plan } from '../lib/storeApi';
+import { BingeWord } from './BingeWord';
 import { CheckIcon, GiftIcon, ShieldIcon, UsersIcon } from './Icons';
 
 interface PricingSectionProps {
@@ -78,9 +79,13 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
             <h2 className="section-display">{showLaunchOffer ? 'LAUNCH OFFER' : 'PRICING'}</h2>
           </div>
           <p className="section-lead">
-            {showLaunchOffer
-              ? `Enjoy BingeIt free for ${promoDays} days across macOS, Windows, and Android, plus earn bonus days by inviting friends.`
-              : 'One pass across macOS, Windows, and Android.'}
+            {showLaunchOffer ? (
+              <>
+                Enjoy <BingeWord>BingeIt</BingeWord> free for {promoDays} days across macOS, Windows, and Android, plus earn bonus days by inviting friends.
+              </>
+            ) : (
+              'One pass across macOS, Windows, and Android.'
+            )}
           </p>
         </div>
 

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { BingeWord } from './BingeWord';
 import type { CaptureItem } from './CaptureShowcase';
 
 export interface PeekJourneyItem extends CaptureItem {
@@ -117,7 +118,9 @@ export const PeekJourneySection: React.FC = () => {
     <section id="peek" className="editorial-section peek-section">
       <div className="container">
         <div className="section-header-block peek-header">
-          <h2 className="section-display peek-title">A PEAK IN TO YOUR BINGE JOURNEY</h2>
+          <h2 className="section-display peek-title">
+            A PEAK IN TO YOUR <BingeWord>BINGE</BingeWord> JOURNEY
+          </h2>
         </div>
 
         <div

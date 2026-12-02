@@ -13,6 +13,7 @@ import {
   requestServerVerificationEmail,
   type DashboardData,
 } from '../../lib/storeApi';
+import { BingeWord } from '../BingeWord';
 import { CheckIcon, DownloadIcon, PlatformIcon, RefreshIcon, ShieldIcon } from '../Icons';
 import { ActivityTimeline } from './ActivityTimeline';
 import { ReferralHub } from './ReferralHub';
@@ -182,7 +183,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           <div className="dash-stack">
             <div className="dash-header-bar">
               <div>
-                <span className="dash-kicker">BINGEIT MEMBER PORTAL</span>
+                <span className="dash-kicker">
+                  <BingeWord>BINGEIT</BingeWord> MEMBER PORTAL
+                </span>
                 <h1 className="dash-main-title">{data.user.email}</h1>
               </div>
               <div className="dash-badges">

@@ -959,6 +959,62 @@ main > :not(.portal-track) {
   padding: 1.5rem;
 }
 
+.binge-inline {
+  --binge-h: 1.48em;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: calc(-77 / 254 * var(--binge-h));
+  line-height: 0;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.binge-inline-img {
+  display: block;
+  height: var(--binge-h);
+  width: auto;
+  max-width: none;
+  pointer-events: none;
+  user-select: none;
+}
+
+.binge-inline-left {
+  margin-left: calc(-48 / 254 * var(--binge-h));
+  margin-right: calc(-6 / 254 * var(--binge-h));
+}
+
+.binge-inline-right {
+  margin-left: calc(-24 / 254 * var(--binge-h));
+  margin-right: calc(-14 / 254 * var(--binge-h));
+}
+
+.brand .binge-inline {
+  --binge-h: 1.92em;
+  transform: translateY(calc(16 / 254 * var(--binge-h)));
+}
+
+.section-display .binge-inline,
+.legal-title .binge-inline {
+  --binge-h: 1.38em;
+}
+
+.binge-flow-title .binge-inline {
+  --binge-h: 1.38em;
+}
+
+.section-display .binge-inline-img {
+  filter: drop-shadow(0 4px 18px rgba(0, 0, 0, 0.55));
+}
+
+#showcase .section-display .binge-inline-img,
+#showcase .binge-flow-node .binge-inline-img,
+.tier-card--growth .binge-inline-img,
+.btn-gradient .binge-inline-img,
+.legal-pill.active .binge-inline-img {
+  filter: brightness(0);
+}
+
 .portal-inline {
   display: flex;
   align-items: center;
@@ -3134,56 +3190,56 @@ textarea:focus-visible {
     min-height: 7.5rem;
   }
   .tiers-grid {
-    grid-template-columns: 1fr;
-    max-width: 28rem;
-    gap: 0.9rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: 100%;
+    gap: 0.55rem;
   }
   .tier-card {
-    padding: 1.1rem 1.15rem;
-    border-radius: 15px;
-    gap: 0.85rem;
+    padding: 0.85rem 0.75rem;
+    border-radius: 14px;
+    gap: 0.7rem;
   }
   .tier-name {
-    font-size: 1rem;
+    font-size: 0.84rem;
     line-height: 1.18;
   }
   .tier-price-row {
     flex-wrap: wrap;
-    gap: 0.3rem 0.45rem;
-    margin: 0.45rem 0 0.35rem;
+    gap: 0.2rem 0.35rem;
+    margin: 0.35rem 0 0.25rem;
   }
   .tier-price {
-    font-size: clamp(1.65rem, 6vw, 2rem);
+    font-size: clamp(1.35rem, 5.2vw, 1.75rem);
   }
   .tier-cycle {
-    font-size: 0.65rem;
-    letter-spacing: 0.1em;
+    font-size: 0.56rem;
+    letter-spacing: 0.06em;
     line-height: 1.25;
   }
   .tier-summary {
-    margin-bottom: 0.65rem;
-    font-size: 0.85rem;
-    line-height: 1.48;
-  }
-  .tier-list {
-    gap: 0.4rem;
-  }
-  .tier-list li {
-    gap: 0.45rem;
-    font-size: 0.82rem;
+    margin-bottom: 0.5rem;
+    font-size: 0.74rem;
     line-height: 1.42;
   }
+  .tier-list {
+    gap: 0.34rem;
+  }
+  .tier-list li {
+    gap: 0.35rem;
+    font-size: 0.71rem;
+    line-height: 1.38;
+  }
   .tier-list svg {
-    width: 14px;
-    height: 14px;
+    width: 12px;
+    height: 12px;
     margin-top: 0.16rem;
   }
   .tiers-grid .btn,
   .tiers-grid .btn-lg {
-    min-height: 44px;
-    padding: 0.55rem 0.95rem;
-    font-size: 0.72rem;
-    letter-spacing: 0.12em;
+    min-height: 42px;
+    padding: 0.45rem 0.6rem;
+    font-size: 0.62rem;
+    letter-spacing: 0.08em;
     line-height: 1.25;
     white-space: normal;
     text-align: center;
@@ -3268,6 +3324,11 @@ textarea:focus-visible {
 /* ============================================================
    HOW TO BINGE ? (Boxed Single-Row Horizontal 4-Step Flowchart)
    ============================================================ */
+#showcase .section-display {
+  color: #000000;
+  text-shadow: none;
+}
+
 .binge-flow-box {
   min-width: 0;
   max-width: 100%;
@@ -3296,8 +3357,8 @@ textarea:focus-visible {
   position: relative;
   min-width: 0;
   border-radius: 16px;
-  border: 1px solid rgba(20, 17, 14, 0.09);
-  background: #FFFFFF;
+  border: 1px solid rgba(217, 174, 128, 0.55);
+  background: #FAF0E0;
   padding: 1rem 1.05rem;
   display: flex;
   flex-direction: column;
@@ -3342,8 +3403,8 @@ textarea:focus-visible {
   justify-content: center;
   padding: 0.18rem 0.52rem;
   border-radius: 999px;
-  border: 1px solid rgba(217, 174, 128, 0.65);
-  background: #FAF0E0;
+  border: 1px solid rgba(20, 17, 14, 0.12);
+  background: #FFFFFF;
   color: #14110E;
   font-size: 0.68rem;
   font-weight: 700;
@@ -3357,8 +3418,8 @@ textarea:focus-visible {
   width: 30px;
   height: 30px;
   border-radius: 999px;
-  border: 1px solid rgba(20, 17, 14, 0.08);
-  background: #F7F3EC;
+  border: 1px solid rgba(20, 17, 14, 0.1);
+  background: #FFFFFF;
   color: #8C6239;
   flex-shrink: 0;
 }
@@ -3399,7 +3460,7 @@ textarea:focus-visible {
   height: 28px;
   border-radius: 999px;
   border: 1px solid rgba(217, 174, 128, 0.55);
-  background: #FFFFFF;
+  background: #FAF0E0;
   color: #8C6239;
 }
 
@@ -3478,8 +3539,8 @@ textarea:focus-visible {
   gap: 0.5rem;
   padding: 0.52rem 0.95rem;
   border-radius: 999px;
-  border: 1px solid rgba(217, 174, 128, 0.55);
-  background: #FAF0E0;
+  border: 1px solid rgba(20, 17, 14, 0.12);
+  background: #FFFFFF;
   font-size: 0.8rem;
   font-weight: 500;
   line-height: 1.4;

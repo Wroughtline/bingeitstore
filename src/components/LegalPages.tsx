@@ -1,4 +1,5 @@
 import React from 'react';
+import { BingeWord, renderBingeWords } from './BingeWord';
 import { CheckIcon, LockIcon, ShieldIcon } from './Icons';
 
 export type LegalRoute =
@@ -119,13 +120,15 @@ export const LegalPageView: React.FC<LegalPagesProps> = ({ route, onNavigate }) 
 
         <article className="legal-document">
           <header className="legal-doc-header">
-            <span className="legal-kicker">BINGEIT COMPLIANCE &amp; MERCHANT DISCLOSURES</span>
+            <span className="legal-kicker">
+              <BingeWord>BINGEIT</BingeWord> COMPLIANCE &amp; MERCHANT DISCLOSURES
+            </span>
             {route === '/privacy' && (
               <>
                 <h1 className="legal-title">Privacy Policy</h1>
                 <p className="legal-lead">
                   How {merchant.merchantName} collects, processes, and protects account and payment
-                  verification data for BingeIt desktop and mobile software licenses.
+                  verification data for <BingeWord>BingeIt</BingeWord> desktop and mobile software licenses.
                 </p>
               </>
             )}
@@ -134,7 +137,7 @@ export const LegalPageView: React.FC<LegalPagesProps> = ({ route, onNavigate }) 
                 <h1 className="legal-title">Terms &amp; Conditions</h1>
                 <p className="legal-lead">
                   Licensing terms, pricing transparency, acceptable use, and service conditions for
-                  purchasing and using a BingeIt Annual Pass.
+                  purchasing and using a <BingeWord>BingeIt</BingeWord> Annual Pass.
                 </p>
               </>
             )}
@@ -151,7 +154,7 @@ export const LegalPageView: React.FC<LegalPagesProps> = ({ route, onNavigate }) 
               <>
                 <h1 className="legal-title">Shipping &amp; Digital Delivery Policy</h1>
                 <p className="legal-lead">
-                  BingeIt is delivered exclusively as downloadable digital software and an active
+                  <BingeWord>BingeIt</BingeWord> is delivered exclusively as downloadable digital software and an active
                   account license — no physical shipments are required or dispatched.
                 </p>
               </>
@@ -161,7 +164,7 @@ export const LegalPageView: React.FC<LegalPagesProps> = ({ route, onNavigate }) 
                 <h1 className="legal-title">Contact &amp; Support</h1>
                 <p className="legal-lead">
                   Official merchant contact channels, billing verification assistance, grievance
-                  redressal, and technical support hours for BingeIt.
+                  redressal, and technical support hours for <BingeWord>BingeIt</BingeWord>.
                 </p>
               </>
             )}
@@ -204,7 +207,7 @@ export const LegalPageView: React.FC<LegalPagesProps> = ({ route, onNavigate }) 
                 <p>
                   All payments in INR (₹69 per Annual Pass) are processed securely through{' '}
                   <strong>Razorpay Software Private Limited</strong> using PCI-DSS compliant checkout
-                  infrastructure. BingeIt never sees, collects, or stores your debit/credit card
+                  infrastructure. <BingeWord>BingeIt</BingeWord> never sees, collects, or stores your debit/credit card
                   numbers, CVV, UPI PINs, or net-banking credentials on its servers.
                 </p>
               </section>
@@ -212,7 +215,7 @@ export const LegalPageView: React.FC<LegalPagesProps> = ({ route, onNavigate }) 
               <section className="legal-block">
                 <h2>3. Zero Ads &amp; Minimal Telemetry</h2>
                 <p>
-                  BingeIt does not sell, rent, or trade personal data, and contains no third-party
+                  <BingeWord>BingeIt</BingeWord> does not sell, rent, or trade personal data, and contains no third-party
                   advertising SDKs or ad-targeting networks. The storefront uses standard Firebase
                   Analytics solely for aggregate page health and storefront diagnostics when
                   measurement is active.
@@ -279,8 +282,8 @@ export const LegalPageView: React.FC<LegalPagesProps> = ({ route, onNavigate }) 
               <section className="legal-block">
                 <h2>2. Software License Grant</h2>
                 <p>
-                  An active BingeIt Annual Pass grants you a personal, non-exclusive,
-                  non-transferable, non-commercial license to install and run BingeIt on up to three
+                  An active <BingeWord>BingeIt</BingeWord> Annual Pass grants you a personal, non-exclusive,
+                  non-transferable, non-commercial license to install and run <BingeWord>BingeIt</BingeWord> on up to three
                   (3) personal devices across supported platforms (macOS, Windows, and Android) for
                   365 calendar days from activation.
                 </p>
@@ -320,7 +323,7 @@ export const LegalPageView: React.FC<LegalPagesProps> = ({ route, onNavigate }) 
               <section className="legal-block">
                 <h2>5. Availability, Updates &amp; Liability</h2>
                 <p>
-                  While BingeIt installers are signed and verified prior to release, software is
+                  While <BingeWord>BingeIt</BingeWord> installers are signed and verified prior to release, software is
                   provided on an &ldquo;as is&rdquo; and &ldquo;as available&rdquo; basis. To the
                   maximum extent permitted by applicable law, {merchant.merchantName}&rsquo;s total
                   aggregate liability for any claim relating to the service is limited to the pass
@@ -345,7 +348,7 @@ export const LegalPageView: React.FC<LegalPagesProps> = ({ route, onNavigate }) 
               <section className="legal-block">
                 <h2>1. Digital Software Policy Overview</h2>
                 <p>
-                  BingeIt Annual Passes grant instant access to licensed desktop and mobile software
+                  <BingeWord>BingeIt</BingeWord> Annual Passes grant instant access to licensed desktop and mobile software
                   installers and an active account entitlement immediately after payment capture.
                   Because digital entitlements cannot be &ldquo;returned&rdquo; once consumed,
                   activations are normally final — subject to the fair refund protections below.
@@ -365,7 +368,7 @@ export const LegalPageView: React.FC<LegalPagesProps> = ({ route, onNavigate }) 
                   </li>
                   <li>
                     <strong>Failed Activation:</strong> Amount was debited from your bank/UPI account
-                    but your BingeIt license did not activate and our support team could not restore
+                    but your <BingeWord>BingeIt</BingeWord> license did not activate and our support team could not restore
                     it within 48 hours.
                   </li>
                   <li>
@@ -413,7 +416,7 @@ export const LegalPageView: React.FC<LegalPagesProps> = ({ route, onNavigate }) 
               <section className="legal-block">
                 <h2>1. Zero Physical Shipping</h2>
                 <p>
-                  BingeIt is strictly a <strong>digital software product</strong>. No physical CDs,
+                  <BingeWord>BingeIt</BingeWord> is strictly a <strong>digital software product</strong>. No physical CDs,
                   boxes, dongles, or printed media are manufactured, packaged, or couriered. Shipping
                   charges are always <strong>₹0</strong>.
                 </p>
@@ -438,7 +441,7 @@ export const LegalPageView: React.FC<LegalPagesProps> = ({ route, onNavigate }) 
                   </li>
                   <li>
                     <strong>Direct Client Activation:</strong> Signing in with the same account
-                    inside BingeIt syncs your active license automatically without manual license-file
+                    inside <BingeWord>BingeIt</BingeWord> syncs your active license automatically without manual license-file
                     shipping.
                   </li>
                 </ul>
@@ -468,7 +471,7 @@ export const LegalPageView: React.FC<LegalPagesProps> = ({ route, onNavigate }) 
                   <dl className="contact-dl">
                     <div>
                       <dt>Operating Entity</dt>
-                      <dd>{merchant.merchantName}</dd>
+                      <dd>{renderBingeWords(merchant.merchantName)}</dd>
                     </div>
                     <div>
                       <dt>Support Email</dt>

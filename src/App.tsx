@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AuthActionPage } from './components/AuthActionPage';
 import { AuthModal } from './components/AuthModal';
 import { BackgroundVideo } from './components/BackgroundVideo';
+import { BingeWord } from './components/BingeWord';
 import { CaptureShowcase } from './components/CaptureShowcase';
 import { CheckoutModal } from './components/CheckoutModal';
 import { DownloadsPanel } from './components/DownloadsPanel';
@@ -472,7 +473,7 @@ export function App() {
             }}
           >
             <BrandMark />
-            <span>BINGEIT</span>
+            <BingeWord>BINGEIT</BingeWord>
             <span className="live-dot" title="Online" aria-hidden="true" />
           </a>
 
@@ -495,7 +496,7 @@ export function App() {
                 navigateTo('/#showcase');
               }}
             >
-              HOW TO BINGE ?
+              HOW TO <BingeWord>BINGE</BingeWord> ?
             </a>
             <a
               href="/#pricing"
@@ -597,7 +598,7 @@ export function App() {
                 navigateTo('/#peek');
               }}
             >
-              A PEAK IN TO YOUR BINGE JOURNEY
+              A PEAK IN TO YOUR <BingeWord>BINGE</BingeWord> JOURNEY
             </a>
             <a
               href="/#showcase"
@@ -607,7 +608,7 @@ export function App() {
                 navigateTo('/#showcase');
               }}
             >
-              HOW TO BINGE ?
+              HOW TO <BingeWord>BINGE</BingeWord> ?
             </a>
             <a
               href="/#pricing"
@@ -804,7 +805,9 @@ export function App() {
             />
           </p>
           <div className="footer-grid">
-            <span>BINGEIT · MACOS · WINDOWS · ANDROID</span>
+            <span>
+              <BingeWord>BINGEIT</BingeWord> · MACOS · WINDOWS · ANDROID
+            </span>
             <nav className="footer-links" aria-label="Footer">
               <a
                 href="/#peek"
@@ -824,7 +827,7 @@ export function App() {
                   navigateTo('/#showcase');
                 }}
               >
-                HOW TO BINGE ?
+                HOW TO <BingeWord>BINGE</BingeWord> ?
               </a>
               <a
                 href="/#pricing"
