@@ -106,7 +106,6 @@ export function App() {
   const latestSyncUidRef = useRef<string | null>(null);
   const [checkoutPlan, setCheckoutPlan] = useState<Plan | null>(null);
   const [pendingCheckoutPlan, setPendingCheckoutPlan] = useState<Plan | null>(null);
-  const headerRef = useRef<HTMLElement | null>(null);
 
   const [pendingRedeemCode, setPendingRedeemCode] = useState<string>(() => {
     if (typeof window === 'undefined') return '';
@@ -175,160 +174,6 @@ export function App() {
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
-
-  useEffect(() => {
-    const headerEl = headerRef.current;
-    if (!headerEl) return;
-
-    const resetHeader = (animated = false) => {
-      headerEl.style.transition = animated
-        ? 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)'
-        : 'none';
-      headerEl.style.transform = '';
-      headerEl.style.pointerEvents = '';
-    };
-
-    if (route !== '/') {
-      resetHeader(false);
-      return;
-    }
-
-    const mobileMql = window.matchMedia('(max-width: 1024px)');
-    let rafId = 0;
-    let lastScrollY = Math.max(window.scrollY || window.pageYOffset || 0, 0);
-    let currentOffset = 0;
-    let upAccum = 0;
-    let isRevealedByUpScroll = false;
-    let initialized = false;
-
-    const pinHeaderToTop = (scrollY: number) => {
-      currentOffset = 0;
-      upAccum = 0;
-      isRevealedByUpScroll = false;
-      lastScrollY = scrollY;
-      initialized = true;
-      resetHeader(false);
-    };
-
-    const getClampedScrollY = () => {
-      const raw = window.scrollY || window.pageYOffset || 0;
-      const maxScroll = Math.max(
-        document.documentElement.scrollHeight - window.innerHeight,
-        0
-      );
-      return Math.min(Math.max(raw, 0), maxScroll);
-    };
-
-    const syncHeaderPosition = () => {
-      rafId = 0;
-      const scrollY = getClampedScrollY();
-      if (mobileMql.matches) {
-        pinHeaderToTop(scrollY);
-        return;
-      }
-      const stageEl = document.querySelector<HTMLElement>('.portal-stage');
-
-      if (!stageEl) {
-        pinHeaderToTop(scrollY);
-        return;
-      }
-
-      const stageTop = stageEl.getBoundingClientRect().top;
-      if (stageTop >= 0) {
-        currentOffset = 0;
-        upAccum = 0;
-        isRevealedByUpScroll = false;
-        lastScrollY = scrollY;
-        initialized = true;
-        resetHeader(false);
-        return;
-      }
-
-      const delta = scrollY - lastScrollY;
-      lastScrollY = scrollY;
-      const hideDistance = headerEl.offsetHeight + 4;
-
-      if (!initialized) {
-        initialized = true;
-        currentOffset = Math.max(stageTop, -hideDistance);
-        headerEl.style.transition = 'none';
-        headerEl.style.transform = `translate3d(0, ${currentOffset}px, 0)`;
-        headerEl.style.pointerEvents = currentOffset <= -headerEl.offsetHeight ? 'none' : '';
-        return;
-      }
-
-      if (delta < 0) {
-        // Reveal the full banner immediately whenever the user scrolls up past the portal.
-        upAccum += -delta;
-        if (upAccum >= 2 && (!isRevealedByUpScroll || currentOffset !== 0)) {
-          isRevealedByUpScroll = true;
-          currentOffset = 0;
-          resetHeader(true);
-        }
-        return;
-      }
-
-      if (delta > 0) {
-        upAccum = 0;
-        isRevealedByUpScroll = false;
-        currentOffset = Math.max(currentOffset - delta, stageTop, -hideDistance);
-        headerEl.style.transition = 'none';
-        headerEl.style.transform = `translate3d(0, ${currentOffset}px, 0)`;
-        headerEl.style.pointerEvents = currentOffset <= -headerEl.offsetHeight ? 'none' : '';
-      }
-    };
-
-    const onScroll = () => {
-      if (mobileMql.matches) {
-        if (currentOffset !== 0 || headerEl.style.transform) {
-          pinHeaderToTop(getClampedScrollY());
-        }
-        return;
-      }
-      syncHeaderPosition();
-      if (!rafId) {
-        rafId = requestAnimationFrame(syncHeaderPosition);
-      }
-    };
-
-    const onResize = () => {
-      const scrollY = getClampedScrollY();
-      if (mobileMql.matches) {
-        pinHeaderToTop(scrollY);
-        return;
-      }
-      lastScrollY = scrollY;
-      const stageEl = document.querySelector<HTMLElement>('.portal-stage');
-      if (!stageEl) {
-        pinHeaderToTop(scrollY);
-        return;
-      }
-      const stageTop = stageEl.getBoundingClientRect().top;
-      if (stageTop >= 0 || isRevealedByUpScroll) {
-        currentOffset = 0;
-        resetHeader(false);
-        return;
-      }
-      const hideDistance = headerEl.offsetHeight + 4;
-      currentOffset = Math.max(currentOffset, stageTop, -hideDistance);
-      headerEl.style.transition = 'none';
-      headerEl.style.transform = `translate3d(0, ${currentOffset}px, 0)`;
-      headerEl.style.pointerEvents = currentOffset <= -headerEl.offsetHeight ? 'none' : '';
-    };
-
-    syncHeaderPosition();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onResize, { passive: true });
-    mobileMql.addEventListener?.('change', onResize);
-
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onResize);
-      mobileMql.removeEventListener?.('change', onResize);
-      if (rafId) cancelAnimationFrame(rafId);
-      resetHeader(false);
-    };
-  }, [route]);
 
   useEffect(() => {
     const isAdminRoute = route === '/pass-gen' || route === '/admin';
@@ -544,7 +389,7 @@ export function App() {
         </>
       )}
 
-      <header ref={headerRef} className="site-header">
+      <header className="site-header">
         <div className="nav-inner">
           <a
             href="/"
