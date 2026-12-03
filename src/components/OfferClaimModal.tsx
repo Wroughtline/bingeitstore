@@ -12,7 +12,7 @@ import {
   type LicenseRecord,
   type LicenseSummary,
 } from '../lib/storeApi';
-import { CheckIcon, CloseIcon, GiftIcon, ShieldIcon } from './Icons';
+import { CheckIcon, CloseIcon, GiftIcon } from './Icons';
 
 interface OfferClaimModalProps {
   open: boolean;
@@ -62,8 +62,6 @@ export const OfferClaimModal: React.FC<OfferClaimModalProps> = ({
 
   const offer = health?.offer;
   const promoDays = offer?.durationDays ?? 15;
-  const requiresPaid = health?.referrals?.requiresPaidUpgrade ?? true;
-  const refFriendBonus = health?.referrals?.refereeBonusDays ?? 0;
 
   async function handleClaim() {
     if (!session) return;
@@ -142,10 +140,15 @@ export const OfferClaimModal: React.FC<OfferClaimModalProps> = ({
     >
       <div className="modal-panel">
         <div className="modal-head">
-          <h2 id="offer-claim-title" className="modal-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <GiftIcon size={17} />
-            CLAIM {promoDays}-DAY FREE PASS
-          </h2>
+          <div>
+            <h2 id="offer-claim-title" className="modal-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <GiftIcon size={17} />
+              CLAIM {promoDays}-DAY FREE PASS
+            </h2>
+            <p className="modal-subtitle">
+              Free access for your account across macOS, Windows &amp; Android.
+            </p>
+          </div>
           <button
             ref={closeBtnRef}
             type="button"
@@ -157,25 +160,21 @@ export const OfferClaimModal: React.FC<OfferClaimModalProps> = ({
           </button>
         </div>
 
-        <div className="release-row" style={{ marginBottom: 16 }}>
+        <div className="release-row offer-summary-row">
           <div>
-            <div className="release-platform">{promoDays}-Day Launch Pass · Free</div>
-            <div className="release-arch">
-              Valid Dec 1 – Dec 15, 2026 · Up to {offer?.maxDevices ?? 3} devices · {session.email}
-            </div>
+            <div className="release-platform">{promoDays}-Day Launch Pass</div>
+            <div className="release-arch">{session.email}</div>
           </div>
-          <div className="tabular-nums" style={{ fontWeight: 900, fontSize: 20, color: 'var(--bronze)' }}>
-            ₹0
-          </div>
+          <span className="offer-price-tag tabular-nums">FREE · ₹0</span>
         </div>
 
         {needsVerify && (
           <div className="alert alert-info" style={{ marginBottom: 14 }}>
             <div style={{ fontWeight: 700, color: '#fff', marginBottom: 4 }}>
-              Email Verification Required
+              Verify Your Email
             </div>
             <div style={{ fontSize: 13 }}>
-              To prevent duplicate free-pass farming, confirm <strong>{session.email}</strong> once (Google accounts verify automatically).
+              Confirm <strong>{session.email}</strong> once before activating your pass.
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
               <button
@@ -184,7 +183,7 @@ export const OfferClaimModal: React.FC<OfferClaimModalProps> = ({
                 disabled={verifyBusy}
                 onClick={handleSendVerification}
               >
-                {verifyBusy ? 'SENDING…' : 'SEND VERIFICATION LINK'}
+                {verifyBusy ? 'SENDING…' : 'SEND LINK'}
               </button>
               <button
                 type="button"
@@ -193,22 +192,14 @@ export const OfferClaimModal: React.FC<OfferClaimModalProps> = ({
                 onClick={handleRecheckVerification}
               >
                 <CheckIcon size={13} />
-                RECHECK VERIFICATION
+                I VERIFIED
               </button>
             </div>
           </div>
         )}
 
         <div className="field">
-          <label htmlFor="offer-ref-code">
-            Friend Referral Code (optional
-            {refFriendBonus > 0
-              ? requiresPaid
-                ? ` · +${refFriendBonus}D when upgrading`
-                : ` · +${refFriendBonus}D bonus`
-              : ' · credits inviter when upgrading'}
-            )
-          </label>
+          <label htmlFor="offer-ref-code">Referral Code (optional)</label>
           <input
             id="offer-ref-code"
             type="text"
@@ -233,14 +224,10 @@ export const OfferClaimModal: React.FC<OfferClaimModalProps> = ({
           </div>
         )}
 
-        <p className="checkout-legal-note">
-          <ShieldIcon size={12} /> Strict 1 free 15-day launch pass per verified person · No card or UPI mandate required.
-        </p>
-
         <button
           type="button"
-          className="btn btn-bronze btn-lg btn-wrap"
-          style={{ width: '100%' }}
+          className="btn btn-bronze btn-lg btn-wrap auth-submit-btn"
+          style={{ width: '100%', marginTop: 4 }}
           onClick={handleClaim}
           disabled={busy || Boolean(offer && !offer.active)}
         >
