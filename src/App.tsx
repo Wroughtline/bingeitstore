@@ -404,60 +404,6 @@ export function App() {
             <span className="live-dot" title="Online" aria-hidden="true" />
           </a>
 
-          <nav className="nav-links" aria-label="Primary">
-            <a
-              href="/#downloads"
-              className="nav-link"
-              onClick={(e) => {
-                e.preventDefault();
-                navigateTo('/#downloads');
-              }}
-            >
-              DOWNLOAD
-            </a>
-            <a
-              href="/#peek"
-              className="nav-link"
-              onClick={(e) => {
-                e.preventDefault();
-                navigateTo('/#peek');
-              }}
-            >
-              PREVIEW
-            </a>
-            <a
-              href="/#showcase"
-              className="nav-link"
-              onClick={(e) => {
-                e.preventDefault();
-                navigateTo('/#showcase');
-              }}
-            >
-              HOW TO <BingeWord>BINGE</BingeWord> ?
-            </a>
-            <a
-              href="/#pricing"
-              className="nav-link"
-              onClick={(e) => {
-                e.preventDefault();
-                navigateTo('/#pricing');
-              }}
-            >
-              LAUNCH OFFER
-            </a>
-            <a
-              href="/contact"
-              className="nav-link"
-              aria-current={route === '/contact' ? 'page' : undefined}
-              onClick={(e) => {
-                e.preventDefault();
-                navigateTo('/contact');
-              }}
-            >
-              CONTACT
-            </a>
-          </nav>
-
           <div className="nav-actions">
             {session ? (
               <>

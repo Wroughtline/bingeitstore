@@ -115,13 +115,11 @@ main > :not(.portal-track) {
 }
 
 .site-header .brand,
-.site-header .nav-link,
 .site-header .nav-actions {
   pointer-events: auto;
 }
 
-.site-header .brand,
-.site-header .nav-link {
+.site-header .brand {
   filter: drop-shadow(0 1px 8px rgba(0, 0, 0, 0.72));
 }
 
@@ -192,28 +190,6 @@ main > :not(.portal-track) {
     transform: scale(2.1);
     opacity: 0;
   }
-}
-
-.nav-links {
-  display: flex;
-  align-items: center;
-  gap: 2.25rem;
-}
-
-.nav-link {
-  color: var(--ink);
-  text-decoration: none;
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  transition: opacity 0.2s ease, transform 0.2s ease;
-}
-
-.nav-link:hover {
-  opacity: 0.65;
-  transform: translateY(-1px);
 }
 
 .nav-actions {
@@ -1686,12 +1662,6 @@ main > :not(.portal-track) {
    RESPONSIVE BREAKPOINTS
    ============================================================ */
 @media (max-width: 1120px) {
-  .nav-links {
-    gap: 1.2rem;
-  }
-  .nav-link {
-    letter-spacing: 0.14em;
-  }
   .nav-email-pill {
     display: none;
   }
@@ -1712,9 +1682,6 @@ main > :not(.portal-track) {
     padding-right: max(1.25rem, env(safe-area-inset-right));
     padding-bottom: 0.85rem;
     padding-left: max(1.25rem, env(safe-area-inset-left));
-  }
-  .nav-links {
-    display: none;
   }
   .nav-email-pill {
     display: none;
@@ -4188,7 +4155,6 @@ textarea:focus-visible {
    ============================================================ */
 @media (hover: none), (pointer: coarse) {
   .btn:hover:not(:disabled),
-  .nav-link:hover,
   .icon-btn:hover,
   .showcase-platform-card:hover,
   .binge-flow-node:hover,
