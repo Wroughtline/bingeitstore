@@ -69,7 +69,7 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
 
   if (!session) {
     return (
-      <div className="portal-box portal-inline">
+      <div className="portal-inner-card portal-inline">
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
             <LockIcon size={18} />
@@ -81,7 +81,7 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
             Unlock signed macOS, Windows, and Android installers with an active pass.
           </p>
         </div>
-        <button type="button" className="btn btn-gradient" onClick={onRequestAuth}>
+        <button type="button" className="btn btn-gradient btn-signin-blink" onClick={onRequestAuth}>
           SIGN IN
         </button>
       </div>
@@ -90,7 +90,7 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
 
   if (loading) {
     return (
-      <div className="portal-box" aria-live="polite">
+      <div className="portal-inner-card" aria-live="polite">
         <p className="section-lead" style={{ fontSize: '0.9375rem' }}>
           Checking license for {session.email}…
         </p>
@@ -100,7 +100,7 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
 
   if (error) {
     return (
-      <div className="portal-box portal-inline">
+      <div className="portal-inner-card portal-inline">
         <div className="alert alert-error" role="alert" style={{ marginBottom: 0, flex: '1 1 auto' }}>
           {error}
         </div>
@@ -113,7 +113,7 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
 
   if (!license || license.status !== 'active') {
     return (
-      <div className="portal-box">
+      <div className="portal-inner-card">
         <div className="portal-inline" style={{ width: '100%' }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4, flexWrap: 'wrap' }}>
@@ -182,7 +182,7 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
   }
 
   return (
-    <div className="portal-box">
+    <>
       <div className="license-bar">
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4, flexWrap: 'wrap' }}>
@@ -227,6 +227,6 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
           </div>
         ))}
       </div>
-    </div>
+    </>
   );
 };

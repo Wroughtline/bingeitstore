@@ -84,7 +84,7 @@ export function App() {
   const [portalError, setPortalError] = useState('');
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authInitialMode, setAuthInitialMode] = useState<'signin' | 'signup'>('signin');
+  const [authInitialMode, setAuthInitialMode] = useState<'signin' | 'signup'>('signup');
   const [offerModalOpen, setOfferModalOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [pendingOfferSource, setPendingOfferSource] = useState<'guide' | 'pricing'>('guide');
@@ -470,8 +470,7 @@ export function App() {
   useEffect(() => {
     if (!pendingRedeemCode || route === '/pass-gen' || route === '/admin' || route === '/auth-action' || route === '/native-auth') return;
     if (!session) {
-      setAuthInitialMode('signin');
-      setAuthModalOpen(true);
+      openAuthDialog('signup');
       return;
     }
     const code = pendingRedeemCode;
@@ -509,12 +508,16 @@ export function App() {
     }
   }, [session, syncPortalState]);
 
+  function openAuthDialog(mode: 'signin' | 'signup' = 'signup') {
+    setAuthInitialMode(mode);
+    setAuthModalOpen(true);
+  }
+
   function openOfferFlow(source: 'nav' | 'pricing' | 'downloads' = 'nav') {
     setClaimHighlightTick(0);
     if (!session) {
       setPendingOfferSource(source === 'pricing' ? 'pricing' : 'guide');
-      setAuthInitialMode('signup');
-      setAuthModalOpen(true);
+      openAuthDialog('signup');
       return;
     }
     setOfferModalOpen(true);
@@ -523,8 +526,7 @@ export function App() {
   function openBuyFlow(plan: Plan) {
     if (!session) {
       setPendingCheckoutPlan(plan);
-      setAuthInitialMode('signup');
-      setAuthModalOpen(true);
+      openAuthDialog('signup');
       return;
     }
     setCheckoutPlan(plan);
@@ -560,6 +562,16 @@ export function App() {
 
           <nav className="nav-links" aria-label="Primary">
             <a
+              href="/#downloads"
+              className="nav-link"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('/#downloads');
+              }}
+            >
+              DOWNLOAD
+            </a>
+            <a
               href="/#peek"
               className="nav-link"
               onClick={(e) => {
@@ -588,16 +600,6 @@ export function App() {
               }}
             >
               LAUNCH OFFER
-            </a>
-            <a
-              href="/#downloads"
-              className="nav-link"
-              onClick={(e) => {
-                e.preventDefault();
-                navigateTo('/#downloads');
-              }}
-            >
-              DOWNLOAD
             </a>
             <a
               href="/contact"
@@ -639,10 +641,7 @@ export function App() {
                 <button
                   type="button"
                   className="btn btn-nav-plain btn-nav-signin"
-                  onClick={() => {
-                    setAuthInitialMode('signin');
-                    setAuthModalOpen(true);
-                  }}
+                  onClick={() => openAuthDialog('signup')}
                 >
                   SIGN IN
                 </button>
@@ -672,6 +671,16 @@ export function App() {
         {mobileMenuOpen && (
           <nav id="mobile-nav-drawer" className="mobile-nav-drawer" aria-label="Mobile navigation">
             <a
+              href="/#downloads"
+              className="mobile-nav-link"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('/#downloads');
+              }}
+            >
+              DOWNLOAD
+            </a>
+            <a
               href="/#peek"
               className="mobile-nav-link"
               onClick={(e) => {
@@ -700,16 +709,6 @@ export function App() {
               }}
             >
               LAUNCH OFFER
-            </a>
-            <a
-              href="/#downloads"
-              className="mobile-nav-link"
-              onClick={(e) => {
-                e.preventDefault();
-                navigateTo('/#downloads');
-              }}
-            >
-              DOWNLOAD
             </a>
             <a
               href="/dashboard"
@@ -752,8 +751,7 @@ export function App() {
                     style={{ width: '100%' }}
                     onClick={() => {
                       setMobileMenuOpen(false);
-                      setAuthInitialMode('signin');
-                      setAuthModalOpen(true);
+                      openAuthDialog('signup');
                     }}
                   >
                     SIGN IN / SIGN UP
@@ -781,6 +779,37 @@ export function App() {
           <>
             <RolodexHero />
 
+            <section id="downloads" className="portal-section">
+              <div className="container">
+                <div className="portal-box">
+                  <div className="portal-header-row">
+                    <h2 className="portal-heading">DOWNLOAD</h2>
+                  </div>
+
+                  <DownloadsPanel
+                    session={session}
+                    loading={loadingPortal}
+                    license={license}
+                    artifacts={artifacts}
+                    error={portalError}
+                    offerDays={offerDays}
+                    offerActive={offerActive}
+                    downloadHighlightKey={downloadHighlightTick}
+                    onRequestAuth={() => openAuthDialog('signup')}
+                    onClaimOffer={() => openOfferFlow('downloads')}
+                    onOpenDashboard={() => navigateTo('/dashboard')}
+                    onRefresh={() => syncPortalState(session)}
+                    onRedeemCode={async (code) => {
+                      if (!session) return;
+                      const res = await redeemPassCode(session, code);
+                      setLicense(res.license);
+                      await syncPortalState(session);
+                    }}
+                  />
+                </div>
+              </div>
+            </section>
+
             <FussSection />
 
             <PeekJourneySection />
@@ -800,54 +829,16 @@ export function App() {
             <ReferralSection
               health={health}
               hasSession={Boolean(session)}
-              onSignIn={() => {
-                setAuthInitialMode('signin');
-                setAuthModalOpen(true);
-              }}
+              onSignIn={() => openAuthDialog('signup')}
               onOpenDashboard={() => navigateTo('/dashboard')}
             />
-
-            <section id="downloads" className="portal-section">
-              <div className="container">
-                <div className="portal-header-row">
-                  <h2 className="portal-heading">DOWNLOAD</h2>
-                </div>
-
-                <DownloadsPanel
-                  session={session}
-                  loading={loadingPortal}
-                  license={license}
-                  artifacts={artifacts}
-                  error={portalError}
-                  offerDays={offerDays}
-                  offerActive={offerActive}
-                  downloadHighlightKey={downloadHighlightTick}
-                  onRequestAuth={() => {
-                    setAuthInitialMode('signin');
-                    setAuthModalOpen(true);
-                  }}
-                  onClaimOffer={() => openOfferFlow('downloads')}
-                  onOpenDashboard={() => navigateTo('/dashboard')}
-                  onRefresh={() => syncPortalState(session)}
-                  onRedeemCode={async (code) => {
-                    if (!session) return;
-                    const res = await redeemPassCode(session, code);
-                    setLicense(res.license);
-                    await syncPortalState(session);
-                  }}
-                />
-              </div>
-            </section>
           </>
         ) : route === '/dashboard' ? (
           <DashboardPage
             session={session}
             pendingReferralCode={pendingReferralCode}
             onClearPendingReferral={clearPendingReferral}
-            onRequestAuth={() => {
-              setAuthInitialMode('signin');
-              setAuthModalOpen(true);
-            }}
+            onRequestAuth={() => openAuthDialog('signup')}
             onBackHome={() => navigateTo('/')}
             onLicenseChanged={() => syncPortalState(session, { background: true })}
             onClaimedGoToDownloads={() => {
@@ -867,8 +858,7 @@ export function App() {
             onBackHome={() => navigateTo('/')}
             onOpenSignIn={() => {
               navigateTo('/');
-              setAuthInitialMode('signin');
-              setAuthModalOpen(true);
+              openAuthDialog('signin');
             }}
           />
         ) : route === '/native-auth' ? (
@@ -903,6 +893,16 @@ export function App() {
             </span>
             <nav className="footer-links" aria-label="Footer">
               <a
+                href="/#downloads"
+                className="footer-link"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo('/#downloads');
+                }}
+              >
+                DOWNLOAD
+              </a>
+              <a
                 href="/#peek"
                 className="footer-link"
                 onClick={(e) => {
@@ -931,16 +931,6 @@ export function App() {
                 }}
               >
                 LAUNCH OFFER
-              </a>
-              <a
-                href="/#downloads"
-                className="footer-link"
-                onClick={(e) => {
-                  e.preventDefault();
-                  navigateTo('/#downloads');
-                }}
-              >
-                DOWNLOAD
               </a>
               <a
                 href="/dashboard"

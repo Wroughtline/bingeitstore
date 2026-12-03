@@ -965,6 +965,92 @@ main > :not(.portal-track) {
   padding: 1.5rem;
 }
 
+.portal-box .portal-header-row {
+  margin-bottom: 1.1rem;
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.portal-inner-card {
+  padding: 1.15rem 1.25rem;
+  border-radius: 14px;
+  background: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #14110E;
+}
+
+.portal-inner-card h3 {
+  color: #14110E;
+}
+
+.portal-inner-card svg {
+  color: #8C6239;
+  flex-shrink: 0;
+}
+
+.portal-inner-card .section-lead {
+  color: #5C5349;
+  text-shadow: none;
+}
+
+.portal-inner-card .pill {
+  background: #F7F3EC;
+  color: #14110E;
+  border-color: rgba(20, 17, 14, 0.12);
+}
+
+.portal-inner-card .btn-gradient {
+  background: #14110E;
+  color: #FFFFFF;
+  border-color: #14110E;
+}
+
+.portal-inner-card .btn-gradient:hover:not(:disabled) {
+  background: #2A231D;
+  border-color: #2A231D;
+}
+
+.portal-inner-card .btn-glass {
+  background: #FFFFFF;
+  color: #14110E;
+  border-color: rgba(20, 17, 14, 0.18);
+}
+
+.portal-inner-card .btn-glass:hover:not(:disabled) {
+  background: #F7F3EC;
+  border-color: rgba(20, 17, 14, 0.3);
+}
+
+.portal-inner-card .btn-bronze svg {
+  color: #080706;
+}
+
+.portal-inner-card .redeem-form {
+  border-top-color: rgba(20, 17, 14, 0.12);
+}
+
+.portal-inner-card .input {
+  border-radius: 10px;
+  background: #FFFFFF;
+  color: #14110E;
+  border-color: rgba(20, 17, 14, 0.2);
+}
+
+.portal-inner-card .input::placeholder {
+  color: rgba(92, 83, 73, 0.65);
+}
+
+.portal-inner-card .input:focus {
+  border-color: #8C6239;
+  background: #FFFFFF;
+}
+
+.portal-inner-card .alert-error {
+  background: #FEF2F2;
+  border-color: rgba(185, 28, 28, 0.25);
+  color: #991B1B;
+}
+
 .binge-inline {
   --binge-h: 1.48em;
   position: relative;
@@ -1196,9 +1282,9 @@ main > :not(.portal-track) {
   position: fixed;
   inset: 0;
   z-index: 120;
-  background: rgba(5, 5, 5, 0.84);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(5, 5, 5, 0.56);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1212,15 +1298,17 @@ main > :not(.portal-track) {
 
 .modal-panel {
   width: 100%;
-  max-width: 460px;
+  max-width: 440px;
   max-height: calc(100svh - 1.5rem);
   max-height: calc(100dvh - 1.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   overflow-y: auto;
   overscroll-behavior: contain;
   margin: auto;
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  padding: clamp(1rem, 3.5vw, 1.6rem);
+  border-radius: 22px;
+  background: rgba(17, 17, 20, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.72);
+  padding: clamp(1.25rem, 4vw, 1.75rem);
 }
 
 .modal-panel--lightbox {
@@ -1264,21 +1352,31 @@ main > :not(.portal-track) {
   overflow-wrap: break-word;
 }
 
+.modal-subtitle {
+  margin: 0.3rem 0 0;
+  font-size: 0.84rem;
+  font-weight: 400;
+  line-height: 1.45;
+  color: #A1A1AA;
+}
+
 .icon-btn {
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   color: var(--ink);
   cursor: pointer;
-  transition: border-color 0.2s ease, transform 0.2s ease;
+  transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.2s ease;
 }
 
 .icon-btn:hover {
   border-color: var(--border-strong);
+  background: rgba(255, 255, 255, 0.12);
   transform: scale(1.02);
 }
 
@@ -1286,15 +1384,17 @@ main > :not(.portal-track) {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 0.35rem;
-  margin-bottom: 1rem;
-  padding: 0.25rem;
-  background: var(--bg);
-  border: 1px solid var(--border);
+  margin-bottom: 1.1rem;
+  padding: 0.3rem;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .tab-btn {
-  min-height: 44px;
+  min-height: 42px;
   border: none;
+  border-radius: 10px;
   background: transparent;
   color: var(--muted);
   font-family: var(--font-sans);
@@ -1309,6 +1409,11 @@ main > :not(.portal-track) {
 .tab-btn-active {
   background: rgba(255, 255, 255, 0.12);
   color: var(--ink);
+}
+
+.modal-panel .tabs-row .tab-btn-active {
+  background: #FFFFFF;
+  color: #14110E;
 }
 
 .field {
@@ -1329,15 +1434,16 @@ main > :not(.portal-track) {
 .input {
   width: 100%;
   min-width: 0;
-  min-height: 44px;
-  padding: 0 0.9rem;
-  border: 1px solid var(--border);
-  background: var(--bg);
+  min-height: 46px;
+  padding: 0 0.95rem;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.04);
   color: var(--ink);
   font-family: var(--font-sans);
   font-size: 1rem;
-  font-weight: 300;
-  border-radius: 0;
+  font-weight: 400;
+  border-radius: 12px;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
 .passgen-select {
@@ -1365,14 +1471,16 @@ main > :not(.portal-track) {
 
 .input:focus {
   outline: none;
-  border-color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.07);
 }
 
 .alert {
-  padding: 0.7rem 0.9rem;
+  padding: 0.75rem 0.95rem;
+  border-radius: 12px;
   font-size: 0.875rem;
-  font-weight: 300;
-  margin-bottom: 0.9rem;
+  font-weight: 400;
+  margin-bottom: 0.95rem;
   border: 1px solid var(--border);
 }
 
@@ -1397,6 +1505,7 @@ main > :not(.portal-track) {
 
 .gateway-opt {
   padding: 0.85rem;
+  border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--bg);
   color: var(--ink);
@@ -3356,6 +3465,14 @@ textarea:focus-visible {
     padding: 0.95rem 0.9rem;
     border-radius: 15px;
   }
+  .portal-box .portal-header-row {
+    margin-bottom: 0.85rem;
+    padding-bottom: 0.7rem;
+  }
+  .portal-inner-card {
+    padding: 0.95rem 1rem;
+    border-radius: 12px;
+  }
   .downloads-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.45rem;
@@ -4080,9 +4197,20 @@ textarea:focus-visible {
   will-change: transform, box-shadow;
 }
 
+.portal-inner-card .btn-gradient.btn-signin-blink {
+  animation: pathTargetBlink 1.15s ease-in-out infinite;
+  will-change: transform, box-shadow;
+}
+
+.portal-inner-card .btn-gradient.btn-signin-blink:hover,
+.portal-inner-card .btn-gradient.btn-signin-blink:focus-visible {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .btn.btn-path-blink,
-  .downloads-grid .download-item .btn.btn-path-blink {
+  .downloads-grid .download-item .btn.btn-path-blink,
+  .portal-inner-card .btn-gradient.btn-signin-blink {
     animation: none;
     box-shadow: 0 0 0 3px rgba(217, 174, 128, 0.72);
     border-color: #D9AE80;

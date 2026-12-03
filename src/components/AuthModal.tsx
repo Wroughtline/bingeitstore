@@ -20,7 +20,7 @@ interface AuthModalProps {
 
 export const AuthModal: React.FC<AuthModalProps> = ({
   open,
-  initialMode = 'signin',
+  initialMode = 'signup',
   pendingReferralCode = '',
   onClose,
   onSuccess,
@@ -138,17 +138,24 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     >
       <div className="modal-panel">
         <div className="modal-head">
-          <h2 id="auth-modal-title" className="modal-title">
-            {mode === 'signin' ? (
-              <>
-                SIGN IN TO <BingeWord>BINGEIT</BingeWord>
-              </>
-            ) : (
-              <>
-                CREATE <BingeWord>BINGEIT</BingeWord> ID
-              </>
-            )}
-          </h2>
+          <div>
+            <h2 id="auth-modal-title" className="modal-title">
+              {mode === 'signin' ? (
+                <>
+                  SIGN IN TO <BingeWord>BINGEIT</BingeWord>
+                </>
+              ) : (
+                <>
+                  CREATE <BingeWord>BINGEIT</BingeWord> ID
+                </>
+              )}
+            </h2>
+            <p className="modal-subtitle">
+              {mode === 'signin'
+                ? 'Access your launch pass, referrals, and downloads.'
+                : 'Create your free account in seconds — no card required.'}
+            </p>
+          </div>
           <button
             type="button"
             className="icon-btn"
@@ -165,25 +172,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </div>
         )}
 
-        {!isFirebaseConfigured && (
-          <div className="alert alert-info">
-            Local store mode active. Add Firebase keys in <code>.env</code> for cloud Firebase Auth.
-          </div>
-        )}
-
         <div className="tabs-row" role="tablist" aria-label="Account mode">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'signin'}
-            className={`tab-btn ${mode === 'signin' ? 'tab-btn-active' : ''}`}
-            onClick={() => {
-              setMode('signin');
-              setError('');
-            }}
-          >
-            SIGN IN
-          </button>
           <button
             type="button"
             role="tab"
@@ -195,6 +184,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             }}
           >
             CREATE ID
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'signin'}
+            className={`tab-btn ${mode === 'signin' ? 'tab-btn-active' : ''}`}
+            onClick={() => {
+              setMode('signin');
+              setError('');
+            }}
+          >
+            SIGN IN
           </button>
         </div>
 
