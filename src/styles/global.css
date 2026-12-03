@@ -203,15 +203,6 @@ main > :not(.portal-track) {
   flex-shrink: 0;
 }
 
-.mobile-menu-toggle {
-  display: none;
-  border-radius: 999px;
-}
-
-.mobile-nav-drawer {
-  display: none;
-}
-
 /* ============================================================
    BUTTONS & GLASS SURFACES (Monochrome shades & gradients)
    ============================================================ */
@@ -1674,11 +1665,6 @@ main > :not(.portal-track) {
 /* ============================================================
    RESPONSIVE BREAKPOINTS
    ============================================================ */
-.icon-btn.mobile-menu-toggle {
-  display: none;
-  border-radius: 999px;
-}
-
 @media (max-width: 1120px) {
   .nav-links {
     gap: 1.2rem;
@@ -1706,52 +1692,32 @@ main > :not(.portal-track) {
     padding-right: max(1.25rem, env(safe-area-inset-right));
     padding-bottom: 0.85rem;
     padding-left: max(1.25rem, env(safe-area-inset-left));
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-bottom-color: transparent;
+    pointer-events: none;
+  }
+  .site-header .nav-inner {
+    pointer-events: none;
+  }
+  .site-header .brand,
+  .site-header .nav-actions {
+    pointer-events: auto;
+  }
+  .site-header .brand {
+    filter: drop-shadow(0 1px 8px rgba(0, 0, 0, 0.72));
+  }
+  .site-header .btn-nav-plain {
+    background: rgba(10, 10, 12, 0.72);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
   }
   .nav-links {
     display: none;
   }
   .nav-email-pill {
     display: none;
-  }
-  .icon-btn.mobile-menu-toggle {
-    display: inline-flex;
-    min-width: 44px;
-    min-height: 44px;
-  }
-  .mobile-nav-drawer {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    max-width: var(--max-w);
-    max-height: calc(100svh - 4.75rem);
-    max-height: calc(100dvh - 4.75rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    margin: 0.85rem auto 0;
-    padding: 0.85rem 0 0.5rem;
-    border-top: 1px solid var(--border);
-  }
-  .mobile-nav-link {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-    padding: 0.55rem 0.25rem;
-    color: var(--ink);
-    text-decoration: none;
-    font-size: 0.8125rem;
-    font-weight: 700;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-  }
-  .mobile-nav-link:hover {
-    color: var(--bronze);
-  }
-  .mobile-nav-actions {
-    display: flex;
-    flex-direction: column;
-    gap: 0.55rem;
-    margin-top: 0.75rem;
   }
 }
 
@@ -3332,12 +3298,6 @@ textarea:focus-visible {
     font-size: 0.84rem;
     letter-spacing: 0.13em;
     gap: 0.5rem;
-  }
-  .mobile-nav-link {
-    min-height: 44px;
-    padding: 0.55rem 0.2rem;
-    font-size: 0.76rem;
-    letter-spacing: 0.14em;
   }
   .vortex-card {
     width: clamp(68px, 18vw, 94px);

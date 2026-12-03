@@ -7,7 +7,7 @@ import { CaptureShowcase } from './components/CaptureShowcase';
 import { CheckoutModal } from './components/CheckoutModal';
 import { DownloadsPanel } from './components/DownloadsPanel';
 import { FussSection } from './components/FussSection';
-import { BrandMark, CloseIcon, DashboardIcon, MenuIcon } from './components/Icons';
+import { BrandMark, DashboardIcon } from './components/Icons';
 import {
   LEGAL_ROUTES,
   LegalPageView,
@@ -86,7 +86,6 @@ export function App() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authInitialMode, setAuthInitialMode] = useState<'signin' | 'signup'>('signup');
   const [offerModalOpen, setOfferModalOpen] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [pendingOfferSource, setPendingOfferSource] = useState<'guide' | 'pricing'>('guide');
   const [syncedUid, setSyncedUid] = useState<string | null>(null);
   const [postAuthPending, setPostAuthPending] = useState<'none' | 'guide' | 'pricing_offer'>(() => {
@@ -147,7 +146,6 @@ export function App() {
   const supportEmail = (import.meta.env.VITE_SUPPORT_EMAIL || 'support@bingeit.app').trim();
 
   const navigateTo = useCallback((target: string) => {
-    setMobileMenuOpen(false);
     const [rawPath, rawHash] = target.split('#');
     const nextRoute = resolveAppRoute(rawPath || '/');
     const nextUrl = rawHash ? `${nextRoute}#${rawHash}` : nextRoute;
@@ -179,24 +177,6 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!mobileMenuOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileMenuOpen(false);
-    };
-    const onPointerDown = (e: PointerEvent) => {
-      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
-        setMobileMenuOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      document.removeEventListener('pointerdown', onPointerDown);
-    };
-  }, [mobileMenuOpen]);
-
-  useEffect(() => {
     const headerEl = headerRef.current;
     if (!headerEl) return;
 
@@ -208,17 +188,27 @@ export function App() {
       headerEl.style.pointerEvents = '';
     };
 
-    if (route !== '/' || mobileMenuOpen) {
+    if (route !== '/') {
       resetHeader(false);
       return;
     }
 
+    const mobileMql = window.matchMedia('(max-width: 1024px)');
     let rafId = 0;
     let lastScrollY = Math.max(window.scrollY || window.pageYOffset || 0, 0);
     let currentOffset = 0;
     let upAccum = 0;
     let isRevealedByUpScroll = false;
     let initialized = false;
+
+    const pinHeaderToTop = (scrollY: number) => {
+      currentOffset = 0;
+      upAccum = 0;
+      isRevealedByUpScroll = false;
+      lastScrollY = scrollY;
+      initialized = true;
+      resetHeader(false);
+    };
 
     const getClampedScrollY = () => {
       const raw = window.scrollY || window.pageYOffset || 0;
@@ -231,16 +221,15 @@ export function App() {
 
     const syncHeaderPosition = () => {
       rafId = 0;
-      const stageEl = document.querySelector<HTMLElement>('.portal-stage');
       const scrollY = getClampedScrollY();
+      if (mobileMql.matches) {
+        pinHeaderToTop(scrollY);
+        return;
+      }
+      const stageEl = document.querySelector<HTMLElement>('.portal-stage');
 
       if (!stageEl) {
-        currentOffset = 0;
-        upAccum = 0;
-        isRevealedByUpScroll = false;
-        lastScrollY = scrollY;
-        initialized = true;
-        resetHeader(false);
+        pinHeaderToTop(scrollY);
         return;
       }
 
@@ -290,6 +279,12 @@ export function App() {
     };
 
     const onScroll = () => {
+      if (mobileMql.matches) {
+        if (currentOffset !== 0 || headerEl.style.transform) {
+          pinHeaderToTop(getClampedScrollY());
+        }
+        return;
+      }
       syncHeaderPosition();
       if (!rafId) {
         rafId = requestAnimationFrame(syncHeaderPosition);
@@ -297,13 +292,15 @@ export function App() {
     };
 
     const onResize = () => {
-      const stageEl = document.querySelector<HTMLElement>('.portal-stage');
       const scrollY = getClampedScrollY();
+      if (mobileMql.matches) {
+        pinHeaderToTop(scrollY);
+        return;
+      }
       lastScrollY = scrollY;
+      const stageEl = document.querySelector<HTMLElement>('.portal-stage');
       if (!stageEl) {
-        currentOffset = 0;
-        isRevealedByUpScroll = false;
-        resetHeader(false);
+        pinHeaderToTop(scrollY);
         return;
       }
       const stageTop = stageEl.getBoundingClientRect().top;
@@ -322,14 +319,16 @@ export function App() {
     syncHeaderPosition();
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onResize, { passive: true });
+    mobileMql.addEventListener?.('change', onResize);
 
     return () => {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onResize);
+      mobileMql.removeEventListener?.('change', onResize);
       if (rafId) cancelAnimationFrame(rafId);
       resetHeader(false);
     };
-  }, [route, mobileMenuOpen]);
+  }, [route]);
 
   useEffect(() => {
     const isAdminRoute = route === '/pass-gen' || route === '/admin';
@@ -655,123 +654,8 @@ export function App() {
               </>
             )}
 
-            <button
-              type="button"
-              className="icon-btn mobile-menu-toggle"
-              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-              aria-expanded={mobileMenuOpen}
-              aria-controls="mobile-nav-drawer"
-              onClick={() => setMobileMenuOpen((v) => !v)}
-            >
-              {mobileMenuOpen ? <CloseIcon size={18} /> : <MenuIcon size={18} />}
-            </button>
           </div>
         </div>
-
-        {mobileMenuOpen && (
-          <nav id="mobile-nav-drawer" className="mobile-nav-drawer" aria-label="Mobile navigation">
-            <a
-              href="/#downloads"
-              className="mobile-nav-link"
-              onClick={(e) => {
-                e.preventDefault();
-                navigateTo('/#downloads');
-              }}
-            >
-              DOWNLOAD
-            </a>
-            <a
-              href="/#peek"
-              className="mobile-nav-link"
-              onClick={(e) => {
-                e.preventDefault();
-                navigateTo('/#peek');
-              }}
-            >
-              A PEEK IN TO YOUR <BingeWord>BINGE</BingeWord> JOURNEY
-            </a>
-            <a
-              href="/#showcase"
-              className="mobile-nav-link"
-              onClick={(e) => {
-                e.preventDefault();
-                navigateTo('/#showcase');
-              }}
-            >
-              HOW TO <BingeWord>BINGE</BingeWord> ?
-            </a>
-            <a
-              href="/#pricing"
-              className="mobile-nav-link"
-              onClick={(e) => {
-                e.preventDefault();
-                navigateTo('/#pricing');
-              }}
-            >
-              LAUNCH OFFER
-            </a>
-            <a
-              href="/dashboard"
-              className="mobile-nav-link"
-              onClick={(e) => {
-                e.preventDefault();
-                navigateTo('/dashboard');
-              }}
-            >
-              DASHBOARD
-            </a>
-            <a
-              href="/contact"
-              className="mobile-nav-link"
-              onClick={(e) => {
-                e.preventDefault();
-                navigateTo('/contact');
-              }}
-            >
-              CONTACT &amp; SUPPORT
-            </a>
-            <div className="mobile-nav-actions">
-              {session ? (
-                <button
-                  type="button"
-                  className="btn btn-nav-plain btn-wrap"
-                  style={{ width: '100%' }}
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    signOutAccount();
-                  }}
-                >
-                  SIGN OUT ({session.email})
-                </button>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="btn btn-glass"
-                    style={{ width: '100%' }}
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      openAuthDialog('signup');
-                    }}
-                  >
-                    SIGN IN / SIGN UP
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-bronze"
-                    style={{ width: '100%' }}
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      openOfferFlow();
-                    }}
-                  >
-                    {offerActive ? `CLAIM FREE ${offerDays}-DAY PASS` : 'GET ACCESS'}
-                  </button>
-                </>
-              )}
-            </div>
-          </nav>
-        )}
       </header>
 
       <main id="main-content">
