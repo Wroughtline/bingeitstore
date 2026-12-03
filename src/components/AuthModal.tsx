@@ -8,7 +8,7 @@ import {
 } from '../lib/firebase';
 import { requestServerPasswordReset } from '../lib/storeApi';
 import { BingeWord } from './BingeWord';
-import { CloseIcon } from './Icons';
+import { ChevronLeftIcon, CloseIcon, GoogleIcon, MailIcon } from './Icons';
 
 interface AuthModalProps {
   open: boolean;
@@ -26,6 +26,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onSuccess,
 }) => {
   const [mode, setMode] = useState<'signin' | 'signup'>(initialMode);
+  const [method, setMethod] = useState<'choose' | 'email'>('choose');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -35,19 +36,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   useEffect(() => {
     setMode(initialMode);
+    setMethod('choose');
     setError('');
     setNotice('');
   }, [initialMode, open]);
 
   useEffect(() => {
     if (!open) return;
-    emailInputRef.current?.focus();
+    if (method === 'email') {
+      emailInputRef.current?.focus();
+    }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open, method, onClose]);
 
   if (!open) return null;
 
@@ -180,7 +184,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             className={`tab-btn ${mode === 'signup' ? 'tab-btn-active' : ''}`}
             onClick={() => {
               setMode('signup');
+              setMethod('choose');
               setError('');
+              setNotice('');
             }}
           >
             CREATE ID
@@ -192,7 +198,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             className={`tab-btn ${mode === 'signin' ? 'tab-btn-active' : ''}`}
             onClick={() => {
               setMode('signin');
+              setMethod('choose');
               setError('');
+              setNotice('');
             }}
           >
             SIGN IN
@@ -210,69 +218,102 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </div>
         )}
 
-        <form onSubmit={handleSubmit} noValidate>
-          <div className="field">
-            <label htmlFor="nm-auth-email">Email</label>
-            <input
-              ref={emailInputRef}
-              id="nm-auth-email"
-              className="input"
-              type="email"
-              autoComplete="email"
-              maxLength={254}
-              aria-invalid={Boolean(error)}
-              aria-describedby={error ? 'nm-auth-error' : undefined}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              required
-            />
-          </div>
-
-          <div className="field">
-            <label htmlFor="nm-auth-password">Password</label>
-            <input
-              id="nm-auth-password"
-              className="input"
-              type="password"
-              autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-              maxLength={128}
-              aria-invalid={Boolean(error)}
-              aria-describedby={error ? 'nm-auth-error' : undefined}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Minimum 6 characters"
-              required
-            />
-          </div>
-
-          <button
-            type="submit"
-            className="btn btn-gradient btn-lg"
-            style={{ width: '100%', marginTop: 6 }}
-            disabled={busy}
-          >
-            {busy
-              ? 'AUTHENTICATING…'
-              : mode === 'signin'
-                ? 'SIGN IN'
-                : 'CREATE ACCOUNT'}
-          </button>
-        </form>
-
-        {isFirebaseConfigured && (
-          <>
+        {method === 'choose' ? (
+          <div className="auth-option-list">
             <button
               type="button"
-              className="btn btn-glass btn-lg"
-              style={{ width: '100%', marginTop: 10 }}
+              className="btn btn-gradient btn-lg auth-option-btn"
               onClick={handleGoogle}
               disabled={busy}
             >
-              CONTINUE WITH GOOGLE
+              <GoogleIcon size={18} />
+              {mode === 'signup' ? 'SIGN UP WITH GOOGLE' : 'SIGN IN WITH GOOGLE'}
             </button>
-            {mode === 'signin' && (
-              <div style={{ marginTop: 14, textAlign: 'right' }}>
+
+            <button
+              type="button"
+              className="btn btn-glass btn-lg auth-option-btn"
+              onClick={() => {
+                setMethod('email');
+                setError('');
+                setNotice('');
+              }}
+              disabled={busy}
+            >
+              <MailIcon size={17} />
+              {mode === 'signup' ? 'SIGN UP WITH EMAIL' : 'SIGN IN WITH EMAIL'}
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} noValidate>
+            <div className="auth-back-row">
+              <button
+                type="button"
+                className="auth-back-btn"
+                onClick={() => {
+                  setMethod('choose');
+                  setError('');
+                  setNotice('');
+                }}
+              >
+                <ChevronLeftIcon size={14} />
+                ALL OPTIONS
+              </button>
+              <span className="auth-method-tag">
+                {mode === 'signup' ? 'EMAIL SIGN UP' : 'EMAIL SIGN IN'}
+              </span>
+            </div>
+
+            <div className="field">
+              <label htmlFor="nm-auth-email">Email</label>
+              <input
+                ref={emailInputRef}
+                id="nm-auth-email"
+                className="input"
+                type="email"
+                autoComplete="email"
+                maxLength={254}
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? 'nm-auth-error' : undefined}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                required
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="nm-auth-password">Password</label>
+              <input
+                id="nm-auth-password"
+                className="input"
+                type="password"
+                autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                maxLength={128}
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? 'nm-auth-error' : undefined}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Minimum 6 characters"
+                required
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="btn btn-gradient btn-lg auth-submit-btn"
+              style={{ width: '100%', marginTop: 6 }}
+              disabled={busy}
+            >
+              {busy
+                ? 'AUTHENTICATING…'
+                : mode === 'signin'
+                  ? 'SIGN IN'
+                  : 'CREATE ACCOUNT'}
+            </button>
+
+            {isFirebaseConfigured && mode === 'signin' && (
+              <div style={{ marginTop: 10, textAlign: 'right' }}>
                 <button
                   type="button"
                   className="auth-forgot-btn"
@@ -282,7 +323,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </button>
               </div>
             )}
-          </>
+          </form>
         )}
       </div>
     </div>
