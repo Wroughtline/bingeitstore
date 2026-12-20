@@ -1,5 +1,12 @@
 import React, { useRef } from 'react';
-import { formatOfferWindow, type HealthStatus, type LicenseRecord, type Plan } from '../lib/storeApi';
+import {
+  formatOfferWindow,
+  isClientLicenseActive,
+  type HealthStatus,
+  type LicenseRecord,
+  type LicenseSummary,
+  type Plan,
+} from '../lib/storeApi';
 import { usePathHighlight } from '../lib/usePathHighlight';
 import { BingeWord } from './BingeWord';
 import { CheckIcon } from './Icons';
@@ -8,6 +15,8 @@ interface PricingSectionProps {
   plan: Plan;
   health: HealthStatus | null;
   license: LicenseRecord | null;
+  licenseSummary?: LicenseSummary | null;
+  promoClaimed?: boolean;
   claimHighlightKey?: number;
   onClaimOffer: () => void;
   onBuyPlan: (plan: Plan) => void;
@@ -18,6 +27,8 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
   plan,
   health,
   license,
+  licenseSummary = null,
+  promoClaimed = false,
   claimHighlightKey = 0,
   onClaimOffer,
   onBuyPlan,
@@ -30,12 +41,13 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
   const offerActive = offer ? offer.active : true;
   const promoDays = offer?.durationDays ?? 15;
   const offerWindow = formatOfferWindow(offer);
-  const isActive = license?.status === 'active';
+  const isActive = isClientLicenseActive(license, licenseSummary);
+  const usedLaunchOffer = Boolean(promoClaimed || (license?.provider === 'dec_launch_offer' && !isActive && license?.expiresAt));
   const claimBtnRef = useRef<HTMLButtonElement>(null);
   const { blinking: claimBlinking, stopBlinking: stopClaimBlink } = usePathHighlight(
     claimBtnRef,
     claimHighlightKey,
-    Boolean(showLaunchOffer && !isActive && offerActive)
+    Boolean(showLaunchOffer && !isActive && offerActive && !usedLaunchOffer)
   );
 
   const offerFeatures = [
@@ -101,23 +113,34 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                 ACTIVE · VIEW IN DASHBOARD
               </button>
             ) : showLaunchOffer ? (
-              <button
-                ref={claimBtnRef}
-                type="button"
-                className={`btn btn-light-invert btn-lg${claimBlinking ? ' btn-path-blink' : ''}`}
-                style={{ width: '100%' }}
-                disabled={Boolean(offer && !offer.active)}
-                onClick={() => {
-                  stopClaimBlink();
-                  onClaimOffer();
-                }}
-              >
-                {offerActive
-                  ? `CLAIM FREE ${promoDays}-DAY PASS`
-                  : offer?.upcoming
-                    ? `OPENS ${offerWindow.startLabel.toUpperCase()}`
-                    : 'OFFER ENDED (USE PASS KEY)'}
-              </button>
+              usedLaunchOffer ? (
+                <button
+                  type="button"
+                  className="btn btn-light-invert btn-lg"
+                  style={{ width: '100%' }}
+                  onClick={gatewayActive ? () => onBuyPlan(plan) : onOpenDashboard}
+                >
+                  {gatewayActive ? `GET ANNUAL PASS — ₹${plan.priceInr}` : 'ALREADY CLAIMED · OPEN DASHBOARD'}
+                </button>
+              ) : (
+                <button
+                  ref={claimBtnRef}
+                  type="button"
+                  className={`btn btn-light-invert btn-lg${claimBlinking ? ' btn-path-blink' : ''}`}
+                  style={{ width: '100%' }}
+                  disabled={Boolean(offer && !offer.active)}
+                  onClick={() => {
+                    stopClaimBlink();
+                    onClaimOffer();
+                  }}
+                >
+                  {offerActive
+                    ? `CLAIM FREE ${promoDays}-DAY PASS`
+                    : offer?.upcoming
+                      ? `OPENS ${offerWindow.startLabel.toUpperCase()}`
+                      : 'OFFER ENDED (USE PASS KEY)'}
+                </button>
+              )
             ) : (
               <button
                 type="button"

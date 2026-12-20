@@ -69,12 +69,16 @@ export function handleUserRoute(ctx) {
     if (pathname === '/api/license' && req.method === 'GET') {
       const user = await authenticateRequest(req);
       if (!user) return sendJson(res, 401, { error: 'Sign in required.' });
-      const lic = await licensing.getLicenseForUser(user);
+      const [lic, profile] = await Promise.all([
+        licensing.getLicenseForUser(user),
+        repo.readDoc('users', user.uid).catch(() => null),
+      ]);
       const active = isLicenseActive(lic, cfg.nowFn());
       return sendJson(res, 200, {
         uid: user.uid,
         email: user.email,
         emailVerified: Boolean(user.emailVerified),
+        promoClaimed: Boolean(profile?.promoClaimed),
         licensed: active,
         license: lic,
         summary: licensing.computeLicenseSummary(lic),

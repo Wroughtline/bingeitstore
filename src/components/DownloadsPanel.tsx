@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import type { AuthSession } from '../lib/firebase';
-import type { DownloadArtifact, LicenseRecord } from '../lib/storeApi';
+import { isClientLicenseActive, type DownloadArtifact, type LicenseRecord, type LicenseSummary } from '../lib/storeApi';
 import { usePathHighlight } from '../lib/usePathHighlight';
 import { CheckIcon, DownloadIcon, LockIcon, PlatformIcon } from './Icons';
 
@@ -8,6 +8,9 @@ interface DownloadsPanelProps {
   session: AuthSession | null;
   loading: boolean;
   license: LicenseRecord | null;
+  licenseSummary?: LicenseSummary | null;
+  promoClaimed?: boolean;
+  gatewayActive?: boolean;
   artifacts: DownloadArtifact[];
   error: string;
   offerDays?: number;
@@ -16,6 +19,7 @@ interface DownloadsPanelProps {
   downloadHighlightKey?: number;
   onRequestAuth: () => void;
   onClaimOffer: () => void;
+  onBuyPass?: () => void;
   onOpenDashboard: () => void;
   onRefresh: () => void;
   onRedeemCode?: (code: string) => Promise<void>;
@@ -25,6 +29,9 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
   session,
   loading,
   license,
+  licenseSummary = null,
+  promoClaimed = false,
+  gatewayActive = false,
   artifacts,
   error,
   offerDays = 15,
@@ -33,6 +40,7 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
   downloadHighlightKey = 0,
   onRequestAuth,
   onClaimOffer,
+  onBuyPass,
   onOpenDashboard,
   onRefresh,
   onRedeemCode,
@@ -42,10 +50,11 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
   const [redeemBusy, setRedeemBusy] = useState(false);
   const [redeemError, setRedeemError] = useState('');
   const gridRef = useRef<HTMLDivElement>(null);
+  const hasActiveLicense = isClientLicenseActive(license, licenseSummary);
   const { blinking: downloadsBlinking, stopBlinking: stopDownloadsBlink } = usePathHighlight(
     gridRef,
     downloadHighlightKey,
-    Boolean(session && license?.status === 'active' && artifacts.length > 0)
+    Boolean(session && hasActiveLicense && artifacts.length > 0)
   );
 
   async function handleRedeemSubmit(e: React.FormEvent) {
@@ -113,21 +122,40 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
     );
   }
 
-  if (!license || license.status !== 'active') {
+  if (!hasActiveLicense) {
+    const isRevoked = Boolean(licenseSummary?.revoked || license?.status === 'revoked');
+    const isExpired = Boolean(
+      !isRevoked &&
+      (licenseSummary?.expired ||
+        (license?.expiresAt && Number.isFinite(Date.parse(license.expiresAt)) && Date.parse(license.expiresAt) <= Date.now()))
+    );
+    const usedLaunchOffer = Boolean(promoClaimed || (isExpired && license?.provider === 'dec_launch_offer'));
+    const expiredDateLabel = license?.expiresAt
+      ? new Date(license.expiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+      : '';
+    const statusHeading = isRevoked ? 'PASS SUSPENDED' : isExpired ? 'PASS EXPIRED' : 'NO ACTIVE PASS';
+    const statusCopy = isRevoked
+      ? `Access paused${license?.revokedReason ? `: ${license.revokedReason}` : ''}. Redeem an activation key or contact support.`
+      : isExpired && usedLaunchOffer
+        ? `Your launch pass expired${expiredDateLabel ? ` on ${expiredDateLabel}` : ''}. Redeem an activation key or check your Dashboard to download builds.`
+        : isExpired
+          ? `Your previous pass expired${expiredDateLabel ? ` on ${expiredDateLabel}` : ''}. ${offerActive && !usedLaunchOffer ? `Claim the free ${offerDays}-day launch pass (${offerWindowLabel}) or redeem an activation key to download builds.` : 'Redeem an activation key or check your Dashboard to download builds.'}`
+          : offerActive && !usedLaunchOffer
+            ? `Claim the free ${offerDays}-day launch pass (${offerWindowLabel}) or redeem an activation key to download builds.`
+            : 'Track invites in your Dashboard or redeem an activation pass key to download builds.';
+
     return (
       <div className="portal-inner-card">
         <div className="portal-inline" style={{ width: '100%' }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4, flexWrap: 'wrap' }}>
               <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 700, letterSpacing: '0.12em' }}>
-                NO ACTIVE PASS
+                {statusHeading}
               </h3>
               <span className="pill">{session.email}</span>
             </div>
             <p className="section-lead" style={{ fontSize: '0.9375rem' }}>
-              {offerActive
-                ? `Claim the free ${offerDays}-day launch pass (${offerWindowLabel}) or redeem an activation key to download builds.`
-                : 'Track invites in your Dashboard or redeem an activation pass key to download builds.'}
+              {statusCopy}
             </p>
           </div>
           <div className="portal-actions">
@@ -149,9 +177,15 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
                 {redeemOpen ? 'CLOSE KEY' : 'REDEEM KEY'}
               </button>
             )}
-            <button type="button" className="btn btn-bronze" onClick={onClaimOffer}>
-              {offerActive ? `CLAIM FREE ${offerDays}D PASS` : 'VIEW PASS OPTIONS'}
-            </button>
+            {offerActive && !usedLaunchOffer ? (
+              <button type="button" className="btn btn-bronze" onClick={onClaimOffer}>
+                CLAIM FREE {offerDays}D PASS
+              </button>
+            ) : gatewayActive && onBuyPass ? (
+              <button type="button" className="btn btn-bronze" onClick={onBuyPass}>
+                RENEW ANNUAL PASS
+              </button>
+            ) : null}
           </div>
         </div>
 
@@ -189,7 +223,7 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4, flexWrap: 'wrap' }}>
             <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 700, letterSpacing: '0.12em' }}>
-              {license.planName}
+              {license?.planName || 'ACTIVE PASS'}
             </h3>
             <span className="pill pill-ok">
               <CheckIcon size={13} />
@@ -198,37 +232,48 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
           </div>
           <p className="section-lead" style={{ fontSize: '0.9rem' }}>
             Signed in as <strong style={{ color: '#FFFFFF', fontWeight: 700 }}>{session.email}</strong>
-            {license.expiresAt ? ` · valid through ${new Date(license.expiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}.
+            {license?.expiresAt ? ` · valid through ${new Date(license.expiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}.
           </p>
         </div>
       </div>
 
-      <div className="downloads-grid" ref={gridRef}>
-        {artifacts.map((item) => (
-          <div className="download-item" key={item.id}>
-            <div className="release-row-left">
-              <PlatformIcon platform={item.platform} />
-              <div>
-                <div className="release-platform">{item.platform}</div>
-                <div className="release-arch">
-                  {item.arch} · {item.format}
+      {artifacts.length > 0 ? (
+        <div className="downloads-grid" ref={gridRef}>
+          {artifacts.map((item) => (
+            <div className="download-item" key={item.id}>
+              <div className="release-row-left">
+                <PlatformIcon platform={item.platform} />
+                <div>
+                  <div className="release-platform">{item.platform}</div>
+                  <div className="release-arch">
+                    {item.arch} · {item.format}
+                  </div>
                 </div>
               </div>
+              <a
+                className={`btn btn-glass${downloadsBlinking ? ' btn-path-blink' : ''}`}
+                href={item.url}
+                target={item.url.startsWith('/') ? undefined : '_blank'}
+                rel={item.url.startsWith('/') ? undefined : 'noopener noreferrer'}
+                download={item.filename}
+                onClick={stopDownloadsBlink}
+              >
+                <DownloadIcon size={15} />
+                DOWNLOAD
+              </a>
             </div>
-            <a
-              className={`btn btn-glass${downloadsBlinking ? ' btn-path-blink' : ''}`}
-              href={item.url}
-              target={item.url.startsWith('/') ? undefined : '_blank'}
-              rel={item.url.startsWith('/') ? undefined : 'noopener noreferrer'}
-              download={item.filename}
-              onClick={stopDownloadsBlink}
-            >
-              <DownloadIcon size={15} />
-              DOWNLOAD
-            </a>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      ) : (
+        <div className="portal-inner-card portal-inline">
+          <p className="section-lead" style={{ fontSize: '0.9375rem', margin: 0 }}>
+            Loading installers for your active pass…
+          </p>
+          <button type="button" className="btn btn-bronze" onClick={onRefresh}>
+            LOAD DOWNLOADS
+          </button>
+        </div>
+      )}
     </>
   );
 };

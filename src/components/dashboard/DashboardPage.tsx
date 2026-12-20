@@ -15,7 +15,7 @@ import {
   type DashboardData,
 } from '../../lib/storeApi';
 import { BingeWord } from '../BingeWord';
-import { CheckIcon, RefreshIcon, ShieldIcon } from '../Icons';
+import { CheckIcon, DownloadIcon, PlatformIcon, RefreshIcon, ShieldIcon } from '../Icons';
 import { ReferralHub } from './ReferralHub';
 import { SubscriptionCard } from './SubscriptionCard';
 
@@ -138,9 +138,17 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     <section className="legal-shell dash-shell" aria-label="Account dashboard">
       <div className="container dash-container">
         <div className="legal-topbar">
-          <button type="button" className="btn btn-glass btn-sm" onClick={onBackHome}>
-            ← BACK TO STORE
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button type="button" className="btn btn-glass btn-sm" onClick={onBackHome}>
+              ← BACK TO STORE
+            </button>
+            {onClaimedGoToDownloads && (
+              <button type="button" className="btn btn-glass btn-sm" onClick={onClaimedGoToDownloads}>
+                <DownloadIcon size={14} />
+                DOWNLOADS
+              </button>
+            )}
+          </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             {session && (
               <>
@@ -253,6 +261,52 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     I VERIFIED — REFRESH
                   </button>
                 </div>
+              </div>
+            )}
+
+            {data.summary.active && (
+              <div className="dash-card" aria-label="Download builds">
+                <div className="dash-card-head">
+                  <div>
+                    <span className="dash-kicker">INSTALLERS · {data.releaseTag || 'LATEST'}</span>
+                    <h2 className="dash-card-title">Download BingeIt</h2>
+                  </div>
+                  <span className="pill pill-ok">
+                    <CheckIcon size={13} />
+                    UNLOCKED
+                  </span>
+                </div>
+                {data.artifacts.length > 0 ? (
+                  <div className="downloads-grid dash-downloads-grid">
+                    {data.artifacts.map((item) => (
+                      <div className="download-item" key={item.id}>
+                        <div className="release-row-left">
+                          <PlatformIcon platform={item.platform} />
+                          <div>
+                            <div className="release-platform">{item.platform}</div>
+                            <div className="release-arch">
+                              {item.arch} · {item.format}
+                            </div>
+                          </div>
+                        </div>
+                        <a
+                          className="btn btn-glass"
+                          href={item.url}
+                          target={item.url.startsWith('/') ? undefined : '_blank'}
+                          rel={item.url.startsWith('/') ? undefined : 'noopener noreferrer'}
+                          download={item.filename}
+                        >
+                          <DownloadIcon size={15} />
+                          DOWNLOAD
+                        </a>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="dash-muted-copy" style={{ margin: 0 }}>
+                    Installer links are not loaded yet. Click Refresh above or open Downloads on the store page.
+                  </p>
+                )}
               </div>
             )}
 

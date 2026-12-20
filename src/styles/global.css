@@ -4434,6 +4434,31 @@ textarea:focus-visible {
   border-color: #2A231D;
 }
 
+.dash-shell .dash-downloads-grid .download-item {
+  background: #F7F3EC;
+  border-color: rgba(20, 17, 14, 0.12);
+}
+
+.dash-shell .dash-downloads-grid .download-item:hover {
+  background: #FAF0E0;
+  border-color: #D9AE80;
+}
+
+.dash-shell .dash-downloads-grid .release-row-left svg {
+  color: #8C6239;
+}
+
+.dash-shell .dash-downloads-grid .download-item .btn {
+  background: #14110E;
+  color: #FFFFFF;
+  border-color: #14110E;
+}
+
+.dash-shell .dash-downloads-grid .download-item .btn:hover:not(:disabled) {
+  background: #2A231D;
+  border-color: #2A231D;
+}
+
 .dash-shell .btn-light-invert {
   background: #14110E;
   color: #FFFFFF;

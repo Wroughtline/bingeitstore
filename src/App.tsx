@@ -25,10 +25,12 @@ import { ScrollVortex } from './components/ScrollVortex';
 import { DashboardPage } from './components/dashboard/DashboardPage';
 import { signOutAccount, subscribeAuth, type AuthSession } from './lib/firebase';
 import {
+  ApiClientError,
   fetchDownloads,
   fetchHealth,
   fetchLicenseStatus,
   formatOfferWindow,
+  isClientLicenseActive,
   redeemPassCode,
   verifyCheckoutPayment,
   type DownloadArtifact,
@@ -80,6 +82,7 @@ export function App() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [license, setLicense] = useState<LicenseRecord | null>(null);
   const [licenseSummary, setLicenseSummary] = useState<LicenseSummary | null>(null);
+  const [promoClaimed, setPromoClaimed] = useState(false);
   const [artifacts, setArtifacts] = useState<DownloadArtifact[]>([]);
   const [loadingPortal, setLoadingPortal] = useState(false);
   const [portalError, setPortalError] = useState('');
@@ -89,8 +92,9 @@ export function App() {
   const offer = health?.offer;
   const offerDays = offer?.durationDays ?? 15;
   const offerActive = offer ? offer.active : true;
+  const gatewayActive = Boolean(health?.razorpayConfigured || health?.stripeConfigured || health?.sandboxMode);
   const offerWindow = formatOfferWindow(offer);
-  const hasActiveLicense = licenseSummary ? licenseSummary.active : license?.status === 'active';
+  const hasActiveLicense = isClientLicenseActive(license, licenseSummary);
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authInitialMode, setAuthInitialMode] = useState<'signin' | 'signup'>('signup');
@@ -181,6 +185,14 @@ export function App() {
       setRoute(resolveAppRoute(window.location.pathname));
     };
     window.addEventListener('popstate', onPopState);
+    const initialPath = window.location.pathname.replace(/\/+$/, '') || '/';
+    if (window.location.hash === '#downloads' || initialPath === '/download' || initialPath === '/downloads') {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          document.getElementById('downloads')?.scrollIntoView({ behavior: 'smooth' });
+        });
+      });
+    }
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
@@ -228,6 +240,7 @@ export function App() {
       setCompletedSyncSeq(seq);
       setLicense(null);
       setLicenseSummary(null);
+      setPromoClaimed(false);
       setArtifacts([]);
       setPortalError('');
       setPendingDownloadArrival(false);
@@ -246,6 +259,7 @@ export function App() {
       if (latestSyncUidRef.current !== activeSession.uid || syncSeqRef.current !== seq) return;
       setLicense(licRes.license);
       setLicenseSummary(licRes.summary || null);
+      setPromoClaimed(Boolean(licRes.promoClaimed));
       if (licRes.licensed) {
         const dlRes = await fetchDownloads(activeSession);
         if (latestSyncUidRef.current !== activeSession.uid || syncSeqRef.current !== seq) return;
@@ -255,6 +269,10 @@ export function App() {
       }
     } catch (err) {
       if (latestSyncUidRef.current === activeSession.uid && syncSeqRef.current === seq) {
+        if (err instanceof ApiClientError && err.status === 401 && activeSession.mode === 'sandbox') {
+          await signOutAccount();
+          return;
+        }
         setPortalError(err instanceof Error ? err.message : 'Could not load account status.');
       }
     } finally {
@@ -324,6 +342,7 @@ export function App() {
     redeemPassCode(session, code)
       .then((res) => {
         setLicense(res.license);
+        setLicenseSummary(null);
         window.history.replaceState({}, '', `${window.location.pathname}#downloads`);
         syncPortalState(session);
         requestAnimationFrame(() => {
@@ -467,6 +486,9 @@ export function App() {
                     session={session}
                     loading={loadingPortal}
                     license={license}
+                    licenseSummary={licenseSummary}
+                    promoClaimed={promoClaimed}
+                    gatewayActive={gatewayActive}
                     artifacts={artifacts}
                     error={portalError}
                     offerDays={offerDays}
@@ -475,12 +497,14 @@ export function App() {
                     downloadHighlightKey={downloadHighlightTick}
                     onRequestAuth={() => openAuthDialog('signup')}
                     onClaimOffer={() => openOfferFlow('downloads')}
+                    onBuyPass={() => openBuyFlow(activePlan)}
                     onOpenDashboard={() => navigateTo('/dashboard')}
                     onRefresh={() => syncPortalState(session)}
                     onRedeemCode={async (code) => {
                       if (!session) return;
                       const res = await redeemPassCode(session, code);
                       setLicense(res.license);
+                      setLicenseSummary(null);
                       await syncPortalState(session);
                     }}
                   />
@@ -498,6 +522,8 @@ export function App() {
               plan={activePlan}
               health={health}
               license={license}
+              licenseSummary={licenseSummary}
+              promoClaimed={promoClaimed}
               claimHighlightKey={claimHighlightTick}
               onClaimOffer={() => openOfferFlow('pricing')}
               onBuyPlan={openBuyFlow}
@@ -520,7 +546,6 @@ export function App() {
             onBackHome={() => navigateTo('/')}
             onLicenseChanged={() => syncPortalState(session, { background: true })}
             onClaimedGoToDownloads={() => {
-              setLicenseSummary(null);
               setPendingDownloadArrival(true);
               navigateTo('/#downloads');
             }}
@@ -698,6 +723,7 @@ export function App() {
         onActivated={(activated, activatedSummary) => {
           setLicense(activated);
           setLicenseSummary(activatedSummary || null);
+          setPromoClaimed(true);
           clearPendingReferral();
           setPendingDownloadArrival(true);
           syncPortalState(session, { background: true });
@@ -712,6 +738,7 @@ export function App() {
         onClose={() => setCheckoutPlan(null)}
         onActivated={(activated) => {
           setLicense(activated);
+          setLicenseSummary(null);
           syncPortalState(session);
         }}
         onNavigatePolicy={navigateTo}

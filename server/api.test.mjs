@@ -1215,6 +1215,8 @@ test('Dec 1–31 free 15-day launch offer enforces window, email verification, c
       headers: { Authorization: `Bearer ${relogin.idToken}` },
     })).json();
     assert.equal(licExpired.licensed, false);
+    assert.equal(licExpired.promoClaimed, true);
+    assert.equal(licExpired.summary.active, false);
     assert.equal(licExpired.summary.expired, true);
     const dlExpired = await fetch(`${srv.baseUrl}/api/downloads`, {
       headers: { Authorization: `Bearer ${relogin.idToken}` },

@@ -73,12 +73,30 @@ if (isFirebaseConfigured) {
 
 const listeners = new Set<(session: AuthSession | null) => void>();
 
+function isSandboxTokenExpired(token: string): boolean {
+  try {
+    const parts = String(token || '').split('.');
+    if (parts.length !== 3) return false;
+    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const json = JSON.parse(atob(b64));
+    return Boolean(json?.exp && Date.now() > Number(json.exp));
+  } catch {
+    return false;
+  }
+}
+
 function readSandboxStored(): { uid: string; email: string; emailVerified?: boolean; idToken: string } | null {
   try {
     const raw = localStorage.getItem(SANDBOX_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (parsed?.uid && parsed?.idToken) return parsed;
+    if (parsed?.uid && parsed?.idToken) {
+      if (isSandboxTokenExpired(parsed.idToken)) {
+        localStorage.removeItem(SANDBOX_STORAGE_KEY);
+        return null;
+      }
+      return parsed;
+    }
   } catch {
     // ignore invalid storage
   }
@@ -172,7 +190,12 @@ export async function signInAccount(email: string, password: string): Promise<vo
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Sign in failed.');
-  const stored = { uid: data.uid, email: data.email, idToken: data.idToken };
+  const stored = {
+    uid: data.uid,
+    email: data.email,
+    emailVerified: data.emailVerified !== false,
+    idToken: data.idToken,
+  };
   localStorage.setItem(SANDBOX_STORAGE_KEY, JSON.stringify(stored));
   notifySandboxListeners(toSandboxSession(stored));
 }

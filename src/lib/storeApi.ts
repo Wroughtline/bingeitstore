@@ -63,6 +63,24 @@ export function formatOfferWindow(
   };
 }
 
+export function isClientLicenseActive(
+  license: LicenseRecord | null | undefined,
+  summary?: LicenseSummary | null
+): boolean {
+  if (summary) return Boolean(summary.active);
+  if (!license) return false;
+  if (license.status !== 'active' || license.licensed === false) return false;
+  const now = Date.now();
+  if (license.expiresAt) {
+    const exp = Date.parse(license.expiresAt);
+    if (!Number.isFinite(exp) || exp <= now) return false;
+  }
+  if (license.expiresAtMs !== undefined && license.expiresAtMs !== null) {
+    if (!Number.isFinite(license.expiresAtMs) || license.expiresAtMs <= now) return false;
+  }
+  return true;
+}
+
 export function fetchHealth(): Promise<HealthStatus> {
   return apiFetch<HealthStatus>('/api/health');
 }
@@ -72,6 +90,7 @@ export function fetchLicenseStatus(session: AuthSession) {
     uid: string;
     email: string;
     emailVerified?: boolean;
+    promoClaimed?: boolean;
     licensed: boolean;
     license: LicenseRecord | null;
     summary?: LicenseSummary;
