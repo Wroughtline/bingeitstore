@@ -3844,7 +3844,7 @@ textarea:focus-visible {
   max-width: 900px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0.55rem;
 }
 
@@ -4078,6 +4078,9 @@ textarea:focus-visible {
   .binge-tutorial-chapters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.45rem;
+  }
+  .binge-chapter:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
   .binge-chapter {
     padding: 0.55rem 0.7rem;

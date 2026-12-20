@@ -60,6 +60,7 @@ const TUTORIAL_CHAPTERS = [
   { time: 5.5, stamp: '0:06', step: 'STEP 02', title: 'Download app' },
   { time: 11, stamp: '0:11', step: 'STEP 03', title: 'Install & allow once' },
   { time: 16.5, stamp: '0:17', step: 'STEP 04', title: 'Open app & sign in' },
+  { time: 22, stamp: '0:22', step: 'STEP 05', title: 'Start binging' },
 ];
 
 const INSTALL_GUIDES = [
