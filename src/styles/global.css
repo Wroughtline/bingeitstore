@@ -3606,7 +3606,7 @@ textarea:focus-visible {
   padding: 2px 0;
   list-style: none;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
   gap: 0.55rem;
   align-items: stretch;
 }
@@ -3736,7 +3736,7 @@ textarea:focus-visible {
   }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 960px) {
   .binge-flow {
     display: flex;
     flex-direction: row;
@@ -3810,6 +3810,283 @@ textarea:focus-visible {
   flex-shrink: 0;
 }
 
+/* Tutorial video + chapters */
+.binge-tutorial {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.binge-tutorial-frame {
+  position: relative;
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid rgba(217, 174, 128, 0.65);
+  background: #14110E;
+  box-shadow: 0 14px 34px -20px rgba(0, 0, 0, 0.45);
+}
+
+.binge-tutorial-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #F6F0E6;
+}
+
+.binge-tutorial-chapters {
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.binge-chapter {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.18rem;
+  min-width: 0;
+  padding: 0.62rem 0.8rem;
+  border-radius: 12px;
+  border: 1px solid rgba(217, 174, 128, 0.55);
+  background: #FFFFFF;
+  color: #14110E;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.binge-chapter:hover {
+  border-color: #8C6239;
+  transform: translateY(-1px);
+}
+
+.binge-chapter.is-active {
+  background: #D9AE80;
+  border-color: #14110E;
+}
+
+.binge-chapter-time {
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #8C6239;
+}
+
+.binge-chapter.is-active .binge-chapter-time {
+  color: #14110E;
+}
+
+.binge-chapter-title {
+  font-size: 0.83rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #14110E;
+}
+
+/* Simple per-device install guide */
+.binge-install {
+  min-width: 0;
+  border-radius: 16px;
+  border: 1px solid rgba(217, 174, 128, 0.55);
+  background: #FAF0E0;
+  padding: 1rem 1.05rem;
+  color: #14110E;
+}
+
+.binge-install-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+}
+
+.binge-install-heading {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #14110E;
+}
+
+.binge-install-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 999px;
+  border: 1px solid rgba(20, 17, 14, 0.14);
+  background: #FFFFFF;
+}
+
+.binge-install-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #5C5349;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.binge-install-tab svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.binge-install-tab:hover {
+  color: #14110E;
+}
+
+.binge-install-tab.is-active {
+  background: #14110E;
+  border-color: #14110E;
+  color: #FAF0E0;
+}
+
+.binge-install-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.binge-install-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: #2A231D;
+}
+
+.binge-install-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  margin-top: 0.05rem;
+  border-radius: 999px;
+  border: 1px solid rgba(20, 17, 14, 0.14);
+  background: #FFFFFF;
+  color: #8C6239;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.binge-after {
+  margin-top: 0.85rem;
+  padding: 0.85rem 0.9rem;
+  border-radius: 14px;
+  border: 1px solid rgba(217, 174, 128, 0.75);
+  background: #FFFFFF;
+}
+
+.binge-after-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-bottom: 0.6rem;
+}
+
+.binge-after-kicker {
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #8C6239;
+}
+
+.binge-after-title {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #14110E;
+}
+
+.binge-after-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.binge-after-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: #2A231D;
+}
+
+.binge-after-step strong {
+  color: #14110E;
+  font-weight: 700;
+}
+
+.binge-install-hint {
+  margin: 0.85rem 0 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(20, 17, 14, 0.1);
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: #5C5349;
+}
+
+.binge-install-hint svg {
+  color: #8C6239;
+  flex-shrink: 0;
+  margin-top: 0.12rem;
+}
+
+.binge-install-hint strong {
+  color: #14110E;
+  font-weight: 700;
+}
+
+@media (max-width: 720px) {
+  .binge-tutorial-chapters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem;
+  }
+  .binge-chapter {
+    padding: 0.55rem 0.7rem;
+  }
+  .binge-chapter-title {
+    font-size: 0.78rem;
+  }
+}
+
 @media (max-width: 640px) {
   .binge-flow-box {
     padding: 0.95rem 0.9rem;
@@ -3823,13 +4100,45 @@ textarea:focus-visible {
     font-size: 0.74rem;
     border-radius: 11px;
   }
+  .binge-tutorial-frame {
+    border-radius: 13px;
+  }
+  .binge-install {
+    padding: 0.85rem 0.85rem;
+    border-radius: 14px;
+  }
+  .binge-install-tabs {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .binge-install-tab {
+    flex: 1 1 0;
+    justify-content: center;
+    padding: 0.42rem 0.4rem;
+    font-size: 0.72rem;
+  }
+  .binge-install-step {
+    font-size: 0.82rem;
+  }
+  .binge-after {
+    padding: 0.75rem 0.78rem;
+    border-radius: 12px;
+  }
+  .binge-after-step {
+    font-size: 0.82rem;
+  }
+  .binge-install-hint {
+    font-size: 0.73rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .binge-flow-node {
+  .binge-flow-node,
+  .binge-chapter {
     transition: none;
   }
-  .binge-flow-node:hover {
+  .binge-flow-node:hover,
+  .binge-chapter:hover {
     transform: none;
   }
 }
