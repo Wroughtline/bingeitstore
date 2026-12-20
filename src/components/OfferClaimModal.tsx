@@ -7,6 +7,7 @@ import {
 import {
   ApiClientError,
   claimLaunchOffer,
+  formatOfferWindow,
   requestServerVerificationEmail,
   type HealthStatus,
   type LicenseRecord,
@@ -62,6 +63,7 @@ export const OfferClaimModal: React.FC<OfferClaimModalProps> = ({
 
   const offer = health?.offer;
   const promoDays = offer?.durationDays ?? 15;
+  const offerWindow = formatOfferWindow(offer);
 
   async function handleClaim() {
     if (!session) return;
@@ -235,8 +237,8 @@ export const OfferClaimModal: React.FC<OfferClaimModalProps> = ({
             ? 'ACTIVATING PASS…'
             : offer && !offer.active
               ? offer.upcoming
-                ? 'OFFER OPENS DEC 1, 2026'
-                : 'DEC 1–15 OFFER ENDED'
+                ? `OFFER OPENS ${offerWindow.startLabel.toUpperCase()}`
+                : `${offerWindow.shortRange.toUpperCase()} OFFER ENDED`
               : `ACTIVATE ${promoDays}-DAY FREE PASS`}
         </button>
       </div>

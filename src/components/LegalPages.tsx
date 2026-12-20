@@ -170,7 +170,7 @@ export const LegalPageView: React.FC<LegalPagesProps> = ({ route, onNavigate }) 
             )}
             <div className="legal-meta-bar">
               <span>Effective Date: {LAST_UPDATED}</span>
-              <span>Active Offer: Free 15-Day Launch Pass (Dec 1–15, 2026)</span>
+              <span>Active Offer: Free 15-Day Launch Pass (Dec 1–31, 2026)</span>
               <span>Jurisdiction: India</span>
             </div>
           </header>
@@ -296,7 +296,7 @@ export const LegalPageView: React.FC<LegalPagesProps> = ({ route, onNavigate }) 
                     <strong>Free Account:</strong> Creating an account costs ₹0 and provides a personal Dashboard and referral link.
                   </li>
                   <li>
-                    <strong>Free 15-Day Launch Pass (Dec 1 – Dec 15, 2026):</strong> Priced at <strong>₹0 INR</strong> for 15 calendar days of signed downloads across up to 3 personal devices. Online card/UPI billing is currently paused while migrating payment gateways.
+                    <strong>Free 15-Day Launch Pass (Dec 1 – Dec 31, 2026):</strong> Priced at <strong>₹0 INR</strong> for 15 calendar days of signed downloads across up to 3 personal devices. Online card/UPI billing is currently paused while migrating payment gateways.
                   </li>
                   <li>
                     <strong>Referral Bonus Extensions:</strong> Verified member invitations extend active licenses without recurring auto-debits or card mandates.

@@ -84,7 +84,7 @@ export function createStoreHandler(configOverrides = {}) {
   async function verifyTokenString(token) {
     if (!token) return null;
     if (token.startsWith('sbx.') && cfg.sandboxMode) {
-      const payload = verifySandboxToken(cfg.tokenSecret, token);
+      const payload = verifySandboxToken(cfg.tokenSecret, token, cfg.nowFn());
       if (!payload?.uid) return null;
       return {
         uid: payload.uid,

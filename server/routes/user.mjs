@@ -334,7 +334,7 @@ export function handleUserRoute(ctx) {
       const dlToken = issueSandboxToken(cfg.tokenSecret, {
         kind: 'download',
         uid: user.uid,
-        exp: Date.now() + 20 * 60 * 1000,
+        exp: cfg.nowFn() + 20 * 60 * 1000,
       });
       const assets = [];
       for (const item of RELEASE_ARTIFACTS) {

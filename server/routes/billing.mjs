@@ -108,7 +108,7 @@ export function handleBillingRoute(ctx) {
         email: user.email,
         planId: plan.id,
         orderId,
-        exp: Date.now() + 15 * 60 * 1000,
+        exp: cfg.nowFn() + 15 * 60 * 1000,
       });
       return sendJson(res, 200, {
         provider: 'sandbox',
@@ -218,7 +218,7 @@ export function handleBillingRoute(ctx) {
       }
 
       if (provider === 'sandbox' && cfg.sandboxMode) {
-        const decoded = verifySandboxToken(cfg.tokenSecret, String(body?.orderToken || ''));
+        const decoded = verifySandboxToken(cfg.tokenSecret, String(body?.orderToken || ''), cfg.nowFn());
         if (!decoded || decoded.kind !== 'sandbox_order' || decoded.uid !== user.uid) {
           return sendJson(res, 400, { error: 'Invalid or expired sandbox checkout token.' });
         }

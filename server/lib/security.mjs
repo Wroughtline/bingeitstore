@@ -111,7 +111,7 @@ export function issueSandboxToken(secret, payloadObj) {
   return `sbx.${body}.${sig}`;
 }
 
-export function verifySandboxToken(secret, token) {
+export function verifySandboxToken(secret, token, nowMs = Date.now()) {
   if (!token || !token.startsWith('sbx.')) return null;
   const parts = token.split('.');
   if (parts.length !== 3) return null;
@@ -120,7 +120,7 @@ export function verifySandboxToken(secret, token) {
   if (!timingSafeHexEqual(sig, expected)) return null;
   try {
     const decoded = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
-    if (decoded.exp && Date.now() > decoded.exp) return null;
+    if (decoded.exp && nowMs > decoded.exp) return null;
     return decoded;
   } catch {
     return null;

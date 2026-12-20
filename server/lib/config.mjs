@@ -13,7 +13,7 @@ const DEFAULT_DATA_DIR = process.env.VERCEL
 export const DEFAULT_STORE_PATH = path.join(DEFAULT_DATA_DIR, 'store.json');
 export const FETCH_TIMEOUT_MS = 10000;
 export const DEFAULT_PROMO_START_ISO = '2026-12-01T00:00:00+05:30';
-export const DEFAULT_PROMO_END_ISO = '2026-12-15T23:59:59+05:30';
+export const DEFAULT_PROMO_END_ISO = '2026-12-31T23:59:59+05:30';
 
 const EPHEMERAL_FALLBACK_SECRET = crypto.randomBytes(32).toString('hex');
 

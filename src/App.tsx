@@ -28,6 +28,7 @@ import {
   fetchDownloads,
   fetchHealth,
   fetchLicenseStatus,
+  formatOfferWindow,
   redeemPassCode,
   verifyCheckoutPayment,
   type DownloadArtifact,
@@ -46,10 +47,10 @@ const DEFAULT_PLANS: Plan[] = [
     durationDays: 15,
     billingCycle: '15 Days',
     maxDevices: 3,
-    summary: 'Free 15-day launch access (Dec 1 – Dec 15, 2026) across macOS, Windows, and Android.',
+    summary: 'Free 15-day launch access (Dec 1 – Dec 31, 2026) across macOS, Windows, and Android.',
     features: [
       'macOS Universal, Windows x64/x86 & Android APK',
-      '15 days free across up to 3 devices (Dec 1–15, 2026)',
+      '15 days free across up to 3 devices (Dec 1–31, 2026)',
       'Track subscription & invite bonuses in Dashboard',
     ],
   },
@@ -82,6 +83,14 @@ export function App() {
   const [artifacts, setArtifacts] = useState<DownloadArtifact[]>([]);
   const [loadingPortal, setLoadingPortal] = useState(false);
   const [portalError, setPortalError] = useState('');
+
+  const plans = health?.plans?.length ? health.plans : DEFAULT_PLANS;
+  const activePlan = plans[0];
+  const offer = health?.offer;
+  const offerDays = offer?.durationDays ?? 15;
+  const offerActive = offer ? offer.active : true;
+  const offerWindow = formatOfferWindow(offer);
+  const hasActiveLicense = licenseSummary ? licenseSummary.active : license?.status === 'active';
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authInitialMode, setAuthInitialMode] = useState<'signin' | 'signup'>('signup');
@@ -179,7 +188,7 @@ export function App() {
     const isAdminRoute = route === '/pass-gen' || route === '/admin';
     const isNoIndexRoute = isAdminRoute || route === '/auth-action' || route === '/native-auth' || route === '/dashboard';
     if (route === '/') {
-      document.title = 'BingeIt — Free Dec 1–15 Launch Pass & Cross-Platform Client';
+      document.title = `BingeIt — Free ${offerWindow.shortRange} Launch Pass & Cross-Platform Client`;
     } else if (route === '/dashboard') {
       document.title = 'Dashboard — BingeIt';
     } else if (isAdminRoute) {
@@ -204,7 +213,7 @@ export function App() {
     } else if (robotsMeta) {
       robotsMeta.remove();
     }
-  }, [route]);
+  }, [route, offerWindow.shortRange]);
 
   useEffect(() => {
     fetchHealth().then(setHealth).catch(() => {});
@@ -260,13 +269,6 @@ export function App() {
   useEffect(() => {
     syncPortalState(session);
   }, [session, syncPortalState]);
-
-  const plans = health?.plans?.length ? health.plans : DEFAULT_PLANS;
-  const activePlan = plans[0];
-  const offer = health?.offer;
-  const offerDays = offer?.durationDays ?? 15;
-  const offerActive = offer ? offer.active : true;
-  const hasActiveLicense = licenseSummary ? licenseSummary.active : license?.status === 'active';
 
   useEffect(() => {
     if (postAuthPending === 'none') return;
@@ -469,6 +471,7 @@ export function App() {
                     error={portalError}
                     offerDays={offerDays}
                     offerActive={offerActive}
+                    offerWindowLabel={offerWindow.longRange}
                     downloadHighlightKey={downloadHighlightTick}
                     onRequestAuth={() => openAuthDialog('signup')}
                     onClaimOffer={() => openOfferFlow('downloads')}
@@ -645,7 +648,7 @@ export function App() {
               ))}
             </nav>
             <p className="footer-merchant-note">
-              DEC 1–15 FREE 15-DAY LAUNCH OFFER · REFERRALS ACTIVE ·{' '}
+              {offerWindow.shortRange.toUpperCase()} FREE {offerDays}-DAY LAUNCH OFFER · REFERRALS ACTIVE ·{' '}
               <a href={`mailto:${supportEmail}`} className="footer-link">
                 {supportEmail.toUpperCase()}
               </a>

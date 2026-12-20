@@ -124,7 +124,7 @@ export function createReleaseService(cfg, { authenticateRequest, getLicenseForUs
   async function authorizeDownloadRequest(req, url) {
     const dt = url.searchParams.get('dt');
     if (dt !== null) {
-      const payload = verifySandboxToken(cfg.tokenSecret, dt);
+      const payload = verifySandboxToken(cfg.tokenSecret, dt, cfg.nowFn());
       if (!payload || payload.kind !== 'download' || !payload.uid) {
         return { errorStatus: 403, error: 'Invalid or expired download link.' };
       }

@@ -626,6 +626,40 @@ export function createLicenseService(cfg, repo, storeCfg, rateLimiter, withLock)
     });
   }
 
+  function formatOfferWindowLabels(promo) {
+    const startMs = Date.parse(promo?.startsAt || '');
+    const endMs = Date.parse(promo?.endsAt || '');
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) {
+      return {
+        startDate: '1 Dec 2026',
+        longRange: 'Dec 1 – Dec 31',
+        compactRange: 'Dec 1–31',
+      };
+    }
+    const fmt = new Intl.DateTimeFormat('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'Asia/Kolkata',
+    });
+    const toParts = (ms) => Object.fromEntries(fmt.formatToParts(new Date(ms)).map((p) => [p.type, p.value]));
+    const s = toParts(startMs);
+    const e = toParts(endMs);
+    const sameMonthYear = s.month === e.month && s.year === e.year;
+    return {
+      startDate: new Date(startMs).toLocaleDateString('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'Asia/Kolkata',
+      }),
+      longRange: `${s.month} ${s.day} – ${e.month} ${e.day}`,
+      compactRange: sameMonthYear
+        ? `${s.month} ${s.day}–${e.day}`
+        : `${s.month} ${s.day} – ${e.month} ${e.day}`,
+    };
+  }
+
   async function claimFreeLaunchOffer(user, referralCodeInput, ip) {
     if (!user?.uid) throw new HttpError(401, 'Sign in required before claiming the free pass.');
     if (!repo.useFirestore() && !cfg.sandboxMode) {
@@ -634,17 +668,18 @@ export function createLicenseService(cfg, repo, storeCfg, rateLimiter, withLock)
 
     const effCfg = await storeCfg.getEffective();
     const promo = storeCfg.evaluatePromo(effCfg);
+    const windowLabels = formatOfferWindowLabels(promo);
     if (!effCfg.promoEnabled) {
-      throw new HttpError(403, 'The 15-day launch offer is currently paused by the administrator.');
+      throw new HttpError(403, `The ${promo.durationDays}-day launch offer is currently paused by the administrator.`);
     }
     if (promo.upcoming) {
-      throw new HttpError(403, `The Dec 1 – Dec 15 free launch offer starts ${new Date(promo.startsAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}.`);
+      throw new HttpError(403, `The ${windowLabels.longRange} free launch offer starts ${windowLabels.startDate}.`);
     }
     if (!promo.active) {
-      throw new HttpError(403, 'The Dec 1 – Dec 15 free launch offer has ended.');
+      throw new HttpError(403, `The ${windowLabels.longRange} free launch offer has ended.`);
     }
     if (user.emailVerified !== true) {
-      throw new HttpError(403, 'Verify your email address first to claim the free 15-day pass (or continue with Google).', 'EMAIL_NOT_VERIFIED');
+      throw new HttpError(403, `Verify your email address first to claim the free ${promo.durationDays}-day pass (or continue with Google).`, 'EMAIL_NOT_VERIFIED');
     }
     if (isDisposableEmail(user.email)) {
       throw new HttpError(403, 'Disposable or temporary email addresses cannot claim launch passes.');
@@ -653,7 +688,7 @@ export function createLicenseService(cfg, repo, storeCfg, rateLimiter, withLock)
     return withLock(`promo:${user.uid}`, async () => {
       const profile = await ensureUserProfile(user, ip);
       if (profile.promoClaimed) {
-        throw new HttpError(409, 'You have already claimed the Dec 1 – Dec 15 Free 15-Day Launch Pass.');
+        throw new HttpError(409, `You have already claimed the ${windowLabels.longRange} Free ${promo.durationDays}-Day Launch Pass.`);
       }
 
       const ipRate = await rateLimiter.consumeBucket('promo_ip', ip, cfg.promoIpMaxPerDay, 24 * 3600 * 1000);
@@ -681,7 +716,7 @@ export function createLicenseService(cfg, repo, storeCfg, rateLimiter, withLock)
         claimedAt: nowIso,
       });
       if (!acquiredUidLock) {
-        throw new HttpError(409, 'You have already claimed the Dec 1 – Dec 15 Free 15-Day Launch Pass.');
+        throw new HttpError(409, `You have already claimed the ${windowLabels.longRange} Free ${promo.durationDays}-Day Launch Pass.`);
       }
       if (emailLockId) {
         acquiredEmailLock = await repo.createDocIfAbsent('processedOrders', emailLockId, {
@@ -691,7 +726,7 @@ export function createLicenseService(cfg, repo, storeCfg, rateLimiter, withLock)
         });
         if (!acquiredEmailLock) {
           await releaseLocks();
-          throw new HttpError(409, 'This email (or an alias of it) has already claimed the 15-day launch offer.');
+          throw new HttpError(409, `This email (or an alias of it) has already claimed the ${promo.durationDays}-day launch offer.`);
         }
       }
 
@@ -706,12 +741,12 @@ export function createLicenseService(cfg, repo, storeCfg, rateLimiter, withLock)
           planId: 'launch_15d',
           provider: 'dec_launch_offer',
           orderId: `offer_${promo.id}_${user.uid}`,
-          paymentId: 'FREE_DEC_1_15',
+          paymentId: 'FREE_DEC_1_31',
           durationDays: promo.durationDays,
           maxDevices: promo.maxDevices,
           planName: promo.name,
           eventKind: 'promo_claim',
-          eventLabel: `Claimed Dec 1–15 Free Launch Offer (+${promo.durationDays}d)`,
+          eventLabel: `Claimed ${windowLabels.compactRange} Free Launch Offer (+${promo.durationDays}d)`,
         });
 
         const freshProfile = await repo.readDoc('users', user.uid);

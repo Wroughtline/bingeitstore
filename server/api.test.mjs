@@ -1084,7 +1084,7 @@ test('password reset endpoint sends branded HTML with rewritten /auth-action URL
   }
 });
 
-test('Dec 1–15 free 15-day launch offer enforces window, email verification, canonical email dedupe, IP rate limits, and day-16 expiry', async () => {
+test('Dec 1–31 free 15-day launch offer enforces window, email verification, canonical email dedupe, IP rate limits, and day-16 expiry', async () => {
   // 1. Before Dec 1 -> 403 upcoming
   let fakeNow = Date.parse('2026-11-30T23:59:59+05:30');
   const srvBefore = await startTestServer({ now: () => fakeNow });
@@ -1104,8 +1104,29 @@ test('Dec 1–15 free 15-day launch offer enforces window, email verification, c
     srvBefore.close();
   }
 
-  // 2. After Dec 15 -> 403 ended
-  const srvAfter = await startTestServer({ now: () => Date.parse('2026-12-16T00:00:01+05:30') });
+  // 2. Extended window through Dec 31 -> Dec 20 remains active & claimable
+  const srvExt = await startTestServer({ now: () => Date.parse('2026-12-20T18:00:00+05:30') });
+  try {
+    const healthExt = await (await fetch(`${srvExt.baseUrl}/api/health`)).json();
+    assert.equal(healthExt.offer.active, true);
+    assert.equal(healthExt.offer.endsAt, '2026-12-31T23:59:59+05:30');
+    const regExt = await (await fetch(`${srvExt.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'extended@example.com', password: 'password123' }),
+    })).json();
+    const claimExt = await fetch(`${srvExt.baseUrl}/api/offer/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regExt.idToken}` },
+      body: JSON.stringify({}),
+    });
+    assert.equal(claimExt.status, 200);
+  } finally {
+    srvExt.close();
+  }
+
+  // 3. After Dec 31 -> 403 ended
+  const srvAfter = await startTestServer({ now: () => Date.parse('2027-01-01T00:00:01+05:30') });
   try {
     const reg = await (await fetch(`${srvAfter.baseUrl}/api/auth/register`, {
       method: 'POST',
@@ -1122,7 +1143,7 @@ test('Dec 1–15 free 15-day launch offer enforces window, email verification, c
     srvAfter.close();
   }
 
-  // 3. Inside Dec 1–15 window -> enforces verification, single-claim, Gmail alias dedupe, IP rate cap, & expiry
+  // 4. Inside Dec 1–31 window -> enforces verification, single-claim, Gmail alias dedupe, IP rate cap, & expiry
   let curNow = Date.parse('2026-12-01T18:00:00+05:30');
   const srv = await startTestServer({ now: () => curNow, PROMO_IP_MAX: '3' });
   try {
@@ -1183,15 +1204,20 @@ test('Dec 1–15 free 15-day launch offer enforces window, email verification, c
     });
     assert.equal(aliasClaim.status, 409);
 
-    // Fast-forward 15 days + 1 min -> 15-day license fails closed automatically
+    // Fast-forward 15 days + 1 min and re-authenticate -> 15-day license fails closed automatically
     curNow += 15 * 86400 * 1000 + 60_000;
+    const relogin = await (await fetch(`${srv.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'Alice.User+one@gmail.com', password: 'password123' }),
+    })).json();
     const licExpired = await (await fetch(`${srv.baseUrl}/api/license`, {
-      headers: { Authorization: `Bearer ${verRes.idToken}` },
+      headers: { Authorization: `Bearer ${relogin.idToken}` },
     })).json();
     assert.equal(licExpired.licensed, false);
     assert.equal(licExpired.summary.expired, true);
     const dlExpired = await fetch(`${srv.baseUrl}/api/downloads`, {
-      headers: { Authorization: `Bearer ${verRes.idToken}` },
+      headers: { Authorization: `Bearer ${relogin.idToken}` },
     });
     assert.equal(dlExpired.status, 403);
   } finally {
@@ -1293,7 +1319,7 @@ test('referral system blocks free-premium farming loophole, disposable emails, s
     });
     assert.equal(circ.status, 400);
 
-    // Host A claims Dec 15-day pass (now at 15 days)
+    // Host A claims Dec 1–31 15-day pass (now at 15 days)
     await fetch(`${srv.baseUrl}/api/offer/claim`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regA.idToken}`, 'X-Forwarded-For': '203.0.113.10' },

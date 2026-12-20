@@ -9,6 +9,7 @@ import {
   applyReferralCode,
   claimLaunchOffer,
   fetchDashboard,
+  formatOfferWindow,
   redeemPassCode,
   requestServerVerificationEmail,
   type DashboardData,
@@ -77,7 +78,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       setBannerMsg(
         res.referralReward?.settled && res.referralReward.refereeDays > 0
           ? `15-Day Launch Pass + ${res.referralReward.refereeDays} referral bonus days unlocked!`
-          : 'Dec 1–15 Free 15-Day Launch Pass activated cleanly across all devices!'
+          : `${formatOfferWindow(data?.offer).shortRange} Free 15-Day Launch Pass activated cleanly across all devices!`
       );
       await loadDashboard();
       onLicenseChanged();

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import type { DashboardData } from '../../lib/storeTypes';
+import { formatOfferWindow, type DashboardData } from '../../lib/storeApi';
 import { CheckIcon, ClockIcon, GiftIcon, ShieldIcon } from '../Icons';
 
 interface SubscriptionCardProps {
@@ -18,6 +18,7 @@ export const SubscriptionCard: React.FC<SubscriptionCardProps> = ({
   onOpenVerifyPrompt,
 }) => {
   const { license, summary, offer, user } = data;
+  const offerWindow = formatOfferWindow(offer);
   const [redeemOpen, setRedeemOpen] = useState(false);
   const [redeemInput, setRedeemInput] = useState('');
   const [redeemBusy, setRedeemBusy] = useState(false);
@@ -71,7 +72,8 @@ export const SubscriptionCard: React.FC<SubscriptionCardProps> = ({
           <div>
             <span className="dash-kicker">SUBSCRIPTION STATUS</span>
             <h2 className="dash-card-title">
-              {license?.planName || (offer.active ? 'Dec 1–15 Free 15-Day Pass Eligible' : 'No Pass Active')}
+              {license?.planName ||
+                (offer.active ? `${offerWindow.shortRange} Free ${offer.durationDays}-Day Pass Eligible` : 'No Pass Active')}
             </h2>
           </div>
           <span className={statusPillClass}>
@@ -116,10 +118,10 @@ export const SubscriptionCard: React.FC<SubscriptionCardProps> = ({
                 : summary.expired
                   ? 'Your previous pass expired. Invite friends below to earn bonus days, or redeem a pass key.'
                   : offer.active
-                    ? 'Claim our free 15-day launch offer (Dec 1 – Dec 15, 2026) across macOS, Windows, and Android.'
+                    ? `Claim our free ${offer.durationDays}-day launch offer (${offerWindow.longRange}) across macOS, Windows, and Android.`
                     : offer.upcoming
-                      ? 'The Dec 1 – Dec 15 Free 15-Day Launch Pass opens shortly.'
-                      : 'Claim window closed (Dec 15, 2026). Redeem a pass key or earn bonus days via referrals.'}
+                      ? `The ${offerWindow.longRange} Free ${offer.durationDays}-Day Launch Pass opens shortly.`
+                      : `Claim window closed (${offerWindow.endLabel}). Redeem a pass key or earn bonus days via referrals.`}
             </p>
 
             {!user.promoClaimed && offer.active && (

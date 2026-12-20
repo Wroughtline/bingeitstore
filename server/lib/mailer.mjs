@@ -47,7 +47,7 @@ export function buildBrandedAuthEmail({
   const bodyCopy = is2fa
     ? 'Someone entered your BingeIt owner passcode and requested admin access to generate or grant passes.'
     : isVerify
-      ? `Confirm ${email} belongs to you to unlock the Dec 1–15 Free 15-Day Launch Pass and referral rewards.`
+      ? `Confirm ${email} belongs to you to unlock the Dec 1–31 Free 15-Day Launch Pass and referral rewards.`
       : `We received a request to reset the BingeIt password for ${email}. Click below to choose a new password.`;
   const ctaLabel = is2fa
     ? 'Review & Approve 2FA Request'

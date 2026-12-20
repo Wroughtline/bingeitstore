@@ -13,6 +13,56 @@ export { ApiClientError };
 export * from './storeTypes';
 export * from './adminApi';
 
+export interface OfferWindowLabels {
+  shortRange: string;
+  longRange: string;
+  startLabel: string;
+  endLabel: string;
+}
+
+const DEFAULT_OFFER_WINDOW: OfferWindowLabels = {
+  shortRange: 'Dec 1–31',
+  longRange: 'Dec 1 – Dec 31, 2026',
+  startLabel: 'Dec 1, 2026',
+  endLabel: 'Dec 31, 2026',
+};
+
+function readIstDateParts(ms: number) {
+  const fmt = new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'Asia/Kolkata',
+  });
+  return Object.fromEntries(fmt.formatToParts(new Date(ms)).map((p) => [p.type, p.value])) as {
+    month: string;
+    day: string;
+    year: string;
+  };
+}
+
+/** Formats promo claim window dates consistently in IST, defaulting to Dec 1–31, 2026 before health loads. */
+export function formatOfferWindow(
+  offer?: { startsAt?: string; endsAt?: string } | null
+): OfferWindowLabels {
+  const startMs = Date.parse(offer?.startsAt || '');
+  const endMs = Date.parse(offer?.endsAt || '');
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) {
+    return DEFAULT_OFFER_WINDOW;
+  }
+  const start = readIstDateParts(startMs);
+  const end = readIstDateParts(endMs);
+  const sameMonthYear = start.month === end.month && start.year === end.year;
+  return {
+    shortRange: sameMonthYear
+      ? `${start.month} ${start.day}–${end.day}`
+      : `${start.month} ${start.day} – ${end.month} ${end.day}`,
+    longRange: `${start.month} ${start.day} – ${end.month} ${end.day}, ${end.year}`,
+    startLabel: `${start.month} ${start.day}, ${start.year}`,
+    endLabel: `${end.month} ${end.day}, ${end.year}`,
+  };
+}
+
 export function fetchHealth(): Promise<HealthStatus> {
   return apiFetch<HealthStatus>('/api/health');
 }

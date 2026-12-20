@@ -12,6 +12,7 @@ interface DownloadsPanelProps {
   error: string;
   offerDays?: number;
   offerActive?: boolean;
+  offerWindowLabel?: string;
   downloadHighlightKey?: number;
   onRequestAuth: () => void;
   onClaimOffer: () => void;
@@ -28,6 +29,7 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
   error,
   offerDays = 15,
   offerActive = true,
+  offerWindowLabel = 'Dec 1 – Dec 31, 2026',
   downloadHighlightKey = 0,
   onRequestAuth,
   onClaimOffer,
@@ -124,7 +126,7 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({
             </div>
             <p className="section-lead" style={{ fontSize: '0.9375rem' }}>
               {offerActive
-                ? `Claim the free ${offerDays}-day launch pass (Dec 1–15, 2026) or redeem an activation key to download builds.`
+                ? `Claim the free ${offerDays}-day launch pass (${offerWindowLabel}) or redeem an activation key to download builds.`
                 : 'Track invites in your Dashboard or redeem an activation pass key to download builds.'}
             </p>
           </div>

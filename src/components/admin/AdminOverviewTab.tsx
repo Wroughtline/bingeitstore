@@ -103,7 +103,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                 LAUNCH OFFER &amp; REFERRAL CONTROLS
               </h2>
               <p className="passgen-card-desc" style={{ margin: '4px 0 0' }}>
-                Adjust the Dec 1–15 free pass duration, claim window, and referral rewards live in Firestore without redeploying.
+                Adjust the Dec 1–31 free pass duration, claim window, and referral rewards live in Firestore without redeploying.
               </p>
             </div>
             <span className={`pill ${overview?.offer?.active ? 'pill-ok' : 'pill-warn'}`}>

@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import type { HealthStatus, LicenseRecord, Plan } from '../lib/storeApi';
+import { formatOfferWindow, type HealthStatus, type LicenseRecord, type Plan } from '../lib/storeApi';
 import { usePathHighlight } from '../lib/usePathHighlight';
 import { BingeWord } from './BingeWord';
 import { CheckIcon } from './Icons';
@@ -25,10 +25,11 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
 }) => {
   const offer = health?.offer;
   const gatewayActive = Boolean(health?.razorpayConfigured || health?.stripeConfigured || health?.sandboxMode);
-  // Default to showing the Dec 1-15 launch offer before /api/health resolves so initial paint never flashes pricing.
+  // Default to showing the Dec 1-31 launch offer before /api/health resolves so initial paint never flashes pricing.
   const showLaunchOffer = offer ? Boolean(offer.active || offer.upcoming || !gatewayActive) : true;
   const offerActive = offer ? offer.active : true;
   const promoDays = offer?.durationDays ?? 15;
+  const offerWindow = formatOfferWindow(offer);
   const isActive = license?.status === 'active';
   const claimBtnRef = useRef<HTMLButtonElement>(null);
   const { blinking: claimBlinking, stopBlinking: stopClaimBlink } = usePathHighlight(
@@ -39,7 +40,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
 
   const offerFeatures = [
     `${promoDays} days free access · macOS, Windows & Android`,
-    `Claim window: Dec 1 – Dec 15, 2026 (up to ${offer?.maxDevices ?? 3} devices)`,
+    `Claim window: ${offerWindow.longRange} (up to ${offer?.maxDevices ?? 3} devices)`,
     'Strict 15-day launch license · no card required',
   ];
 
@@ -70,12 +71,14 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
               <div className="tier-price-row tabular-nums">
                 <span className="tier-price">{showLaunchOffer ? '₹0' : `₹${plan.priceInr}`}</span>
                 <span className="tier-cycle">
-                  {showLaunchOffer ? `/ ${promoDays} DAYS · DEC 1–15` : `/ 1 YEAR · $${plan.priceUsd} USD`}
+                  {showLaunchOffer
+                    ? `/ ${promoDays} DAYS · ${offerWindow.shortRange.toUpperCase()}`
+                    : `/ 1 YEAR · $${plan.priceUsd} USD`}
                 </span>
               </div>
               <p className="tier-summary">
                 {showLaunchOffer
-                  ? `Full native access for ${promoDays} days across desktop and mobile — limited Dec 1–15 launch offer.`
+                  ? `Full native access for ${promoDays} days across desktop and mobile — limited ${offerWindow.shortRange} launch offer.`
                   : `365 days across macOS, Windows, and Android on up to ${plan.maxDevices} devices.`}
               </p>
               <ul className="tier-list">
@@ -112,7 +115,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                 {offerActive
                   ? `CLAIM FREE ${promoDays}-DAY PASS`
                   : offer?.upcoming
-                    ? 'OPENS DEC 1, 2026'
+                    ? `OPENS ${offerWindow.startLabel.toUpperCase()}`
                     : 'OFFER ENDED (USE PASS KEY)'}
               </button>
             ) : (
